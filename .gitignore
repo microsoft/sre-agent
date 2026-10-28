@@ -12,3 +12,6 @@ samples/deployment-compliance/skills/.DS_Store
 
 # Browser automation artifacts
 .playwright-mcp/
+
+# Local repository guide artifact
+GUIA-SRE-AGENT-PTBR.html

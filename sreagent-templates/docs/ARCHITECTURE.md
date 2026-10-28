@@ -67,6 +67,8 @@ sreagent-templates/
 │
 ├── docs/                                   ← Documentation
 │   ├── ARCHITECTURE.md                       This file
+│   ├── EXPORTING-SRE-AGENT-CONFIGURATION.md  Customer backup and restore runbook
+│   ├── EXPORTANDO-CONFIGURACAO-SRE-AGENT.md  Runbook de backup e restauração em pt-BR
 │   ├── GETTING-STARTED.md                    Step-by-step guide
 │   └── TEST-PLAN.md                          Testing strategy
 │
