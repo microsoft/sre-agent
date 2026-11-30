@@ -18,7 +18,7 @@ The Bicep template deploys each entry as a `Microsoft.App/agents/connectors` res
 
 The Outlook example enables `GetEmailsV3` and requires approval to use it. The Teams example leaves tool selection to the portal. Change the arrays to fit your needs.
 
-To find valid operation names, deploy without the tool arrays, then query `GET /api/v2/extendedAgent/connectors/metadata/{teams|outlook}`. Unknown names cause deployment to fail.
+For connector references and tool names, see [List of all Logic Apps connectors | Microsoft Learn](https://learn.microsoft.com/en-us/connectors/connector-reference/connector-reference-logicapps-connectors). Unknown names cause deployment to fail.
 
 If you leave out `connectionParameterValueSet` for Outlook, the deployment fails with:
 
