@@ -9,7 +9,7 @@
       }
     },
     {
-      "name": "outlook",
+      "name": "office365",
       "properties": {
         "dataConnectorType": "Outlook",
         "extendedProperties": {
