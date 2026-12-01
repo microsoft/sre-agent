@@ -11,7 +11,7 @@
 #   0 = no changes (everything matches)
 #   1 = changes detected (prints diff table)
 #   2 = agent doesn't exist (all items will be created)
-#   3 = hook assembly/comparison unavailable (deployment must not be skipped)
+#   3 = local hook assembly/comparison input invalid
 
 set -uo pipefail
 
@@ -150,24 +150,37 @@ if [[ -z "$EXTRAS_FILE" ]]; then
   fi
   EXTRAS_FILE="$SCRATCH/assembled.extras.json"
 fi
-if [[ -z "$TOKEN" ]] || ! curl -fsS --connect-timeout 10 --max-time 60 \
-  "$ENDPOINT/api/v2/extendedAgent/hooks" -H "Authorization: Bearer ${TOKEN}" > "$SCRATCH/deployed-hooks.json"; then
-  echo "Hook comparison failed: could not read deployed hooks" >&2
-  exit 3
-fi
 COMPARE_HOOKS="${SCRIPT_DIR}/compare-hooks.py"
 if command -v cygpath >/dev/null 2>&1; then
   COMPARE_HOOKS="$(cygpath -m "$COMPARE_HOOKS")"
   EXTRAS_FILE="$(cygpath -m "$EXTRAS_FILE")"
 fi
-if ! HOOK_DIFF=$(python3 "$COMPARE_HOOKS" "$EXTRAS_FILE" "$SCRATCH/deployed-hooks.json"); then
+printf '%s\n' '[]' > "$SCRATCH/deployed-hooks.json"
+if ! LOCAL_HOOK_DIFF=$(python3 "$COMPARE_HOOKS" "$EXTRAS_FILE" "$SCRATCH/deployed-hooks.json"); then
   exit 3
+fi
+HOOK_DIFF=""
+if [[ -n "$TOKEN" ]] && curl -fsS --connect-timeout 10 --max-time 60 \
+  "$ENDPOINT/api/v2/extendedAgent/hooks" -H "Authorization: Bearer ${TOKEN}" > "$SCRATCH/deployed-hooks.json"; then
+  COMPARE_EXIT=0
+  HOOK_DIFF=$(python3 "$COMPARE_HOOKS" "$EXTRAS_FILE" "$SCRATCH/deployed-hooks.json") || COMPARE_EXIT=$?
+  if [[ "$COMPARE_EXIT" -ne 0 ]]; then
+    HOOK_DIFF=""
+    [[ "$COMPARE_EXIT" -eq 2 ]] || exit 3
+  fi
+fi
+if [[ -z "$HOOK_DIFF" ]]; then
+  HOOK_DIFF=$(echo "$LOCAL_HOOK_DIFF" | jq -c '[.[] | .action = "UNVERIFIED"]')
+  if [[ "$HOOK_DIFF" != '[]' ]]; then
+    echo "Warning: deployed hooks could not be read; configured hooks will be reapplied." >&2
+  fi
 fi
 while IFS=$'\t' read -r name action; do
   [[ -n "$name" ]] || continue
   case "$action" in
     CREATE) RESULTS="${RESULTS}\n  hooks/${name}|+ CREATE"; CREATES=$((CREATES + 1)) ;;
     UPDATE) RESULTS="${RESULTS}\n  hooks/${name}|~ UPDATE (definition changed)"; CREATES=$((CREATES + 1)) ;;
+    UNVERIFIED) RESULTS="${RESULTS}\n  hooks/${name}|? REAPPLY (deployed hooks unavailable)"; CREATES=$((CREATES + 1)) ;;
     MATCH) RESULTS="${RESULTS}\n  hooks/${name}|= match"; UNCHANGED=$((UNCHANGED + 1)) ;;
     ORPHAN) RESULTS="${RESULTS}\n  hooks/${name}|- ORPHAN (deployed, not in config)"; ORPHANS=$((ORPHANS + 1)); UNCHANGED=$((UNCHANGED + 1)) ;;
   esac

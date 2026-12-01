@@ -16,7 +16,7 @@ printf '%s\n' '{"toggles":{},"connectors":[]}' > "$TMP_DIR/config/connectors.jso
 cat > "$TMP_DIR/bin/az" <<'BASH'
 #!/usr/bin/env bash
 if [[ "$1 $2" == 'account get-access-token' ]]; then
-  printf '%s\n' 'mock-token'
+  [[ -n "${MOCK_NO_TOKEN:-}" ]] || printf '%s\n' 'mock-token'
 elif [[ "$*" == *DataConnectors* ]]; then
   printf '\n'
 else
@@ -45,6 +45,9 @@ function az { & bash (Join-Path $MockDirectory 'az') @args }
 function curl { & bash (Join-Path $MockDirectory 'curl') @args }
 function Invoke-WebRequest {
     param($Uri, $Headers, $TimeoutSec, [switch]$SkipHttpErrorCheck)
+    if ($env:HOOK_DIFF_TRANSPORT_ERROR -eq '1') {
+        throw [System.Net.Http.HttpRequestException]::new('Mock hook transport failure')
+    }
     $body = (& bash (Join-Path $MockDirectory 'curl') $Uri) -join "`n"
     [pscustomobject]@{ StatusCode = $(if ($LASTEXITCODE) { 500 } else { 200 }); Content = $body }
 }
@@ -57,7 +60,8 @@ exit $LASTEXITCODE
 PS
 
 export HOOK_DIFF_FIXTURE="$TMP_DIR/deployed.json"
-for scenario in missing matcher script type failMode timeout identical normalized orphan malformed unavailable; do
+INVOCATIONS=0
+for scenario in missing matcher script type failMode timeout removed defaults description sources unknown-local identical normalized orphan malformed invalid-json unavailable transport nohooks nohooks-notoken notoken invalid-local invalid-local-notoken; do
   python3 - "$TEMPLATES_DIR" "$TMP_DIR" "$scenario" <<'PY'
 import json
 from pathlib import Path
@@ -74,6 +78,18 @@ if scenario == "script": deployed["properties"]["hook"]["script"] += "\nprint('c
 if scenario == "type": deployed["properties"]["hook"]["type"] = "prompt"
 if scenario == "failMode": deployed["properties"]["hook"]["failMode"] = "allow"
 if scenario == "timeout": deployed["properties"]["hook"]["timeout"] = 20
+if scenario == "removed": deployed["properties"]["hook"]["maxRejections"] = 2
+if scenario == "description": deployed["properties"]["description"] = "previous description"
+if scenario == "sources": deployed["properties"]["hook"]["sources"] = ["Conversation"]
+if scenario == "unknown-local":
+    hook["properties"]["hook"]["customField"] = "new-value"
+    deployed["properties"]["hook"]["customField"] = "old-value"
+if scenario == "defaults":
+    deployed["properties"].update(eventType="PreToolUse", activationMode="always", description=None)
+    deployed["properties"]["hook"].update(
+        prompt=None, command=None, model=None, maxRejections=None, sources=None,
+        serverOnlyField="ignored",
+    )
 if scenario == "normalized":
     deployed["properties"]["hook"]["script"] = deployed["properties"]["hook"]["script"].replace("\n", "\r\n") + "\r\n"
     deployed["properties"]["hook"]["type"] = "Command"
@@ -84,17 +100,24 @@ rows = [] if scenario == "missing" else [deployed]
 if scenario == "orphan":
     rows.append(dict(deployed, name="other-hook"))
 payload = {"value": rows} if scenario != "malformed" else {"error": "unavailable"}
-(temporary / "deployed.json").write_text(json.dumps(payload), encoding="utf-8")
-(temporary / "expected.extras.json").write_text(json.dumps({"hooks": [hook]}), encoding="utf-8")
+(temporary / "deployed.json").write_text("<html>sign in</html>" if scenario == "invalid-json" else json.dumps(payload), encoding="utf-8")
+expected = {"hooks": [] if scenario in {"nohooks", "nohooks-notoken"} else [hook]}
+if scenario in {"invalid-local", "invalid-local-notoken"}:
+    expected["hooks"] = [{"name": "invalid", "properties": {"hook": "not-an-object"}}]
+(temporary / "expected.extras.json").write_text(json.dumps(expected), encoding="utf-8")
 PY
   expected=1 action='~ UPDATE'
   case "$scenario" in
     missing) action='+ CREATE' ;;
-    identical|normalized|orphan) expected=0 action='= match' ;;
-    malformed|unavailable) expected=3 action='Hook comparison' ;;
+    defaults|identical|normalized|orphan) expected=0 action='= match' ;;
+    malformed|invalid-json|unavailable|transport|notoken) action='? REAPPLY' ;;
+    nohooks|nohooks-notoken) expected=0 action='skills/unrelated-skill' ;;
+    invalid-local|invalid-local-notoken) expected=3 action='Hook comparison' ;;
   esac
-  export HOOK_DIFF_HTTP_EXIT=0
-  [[ "$scenario" != unavailable ]] || export HOOK_DIFF_HTTP_EXIT=22
+  export HOOK_DIFF_HTTP_EXIT=0 HOOK_DIFF_TRANSPORT_ERROR=0 MOCK_NO_TOKEN=
+  [[ "$scenario" != unavailable && "$scenario" != transport && "$scenario" != nohooks ]] || export HOOK_DIFF_HTTP_EXIT=22
+  [[ "$scenario" != transport ]] || export HOOK_DIFF_TRANSPORT_ERROR=1
+  case "$scenario" in notoken|nohooks-notoken|invalid-local-notoken) export MOCK_NO_TOKEN=1 ;; esac
   # Exercise standalone assembly for the missing default and same-name update.
   extras_args=()
   [[ "$scenario" == missing || "$scenario" == matcher ]] || extras_args=(--extras "$TMP_DIR/expected.extras.json")
@@ -104,6 +127,7 @@ PY
   rc=0
   PATH="$MOCK_BIN:$PATH" bash "$TEMPLATES_DIR/bin/diff-agent.sh" \
     test-sub test-rg test-agent "$TMP_DIR/config" "${extras_args[@]}" > "$TMP_DIR/bash-result.txt" 2>&1 || rc=$?
+  INVOCATIONS=$((INVOCATIONS + 1))
   if [[ "$rc" != "$expected" ]] || ! grep -Fq "$action" "$TMP_DIR/bash-result.txt"; then
     cat "$TMP_DIR/bash-result.txt" >&2
     echo "FAIL: Bash $scenario exit=$rc expected=$expected" >&2
@@ -111,6 +135,9 @@ PY
   fi
   if [[ "$expected" != 3 ]]; then
     grep -Fq 'skills/unrelated-skill' "$TMP_DIR/bash-result.txt"
+    if [[ "$action" == '? REAPPLY' ]]; then
+      grep -Fq 'configured hooks will be reapplied' "$TMP_DIR/bash-result.txt"
+    fi
   fi
   if command -v pwsh >/dev/null 2>&1; then
     extras_args=()
@@ -119,6 +146,7 @@ PY
     pwsh -NoLogo -NoProfile -File "$TMP_DIR/harness.ps1" \
       -MockDirectory "$TMP_DIR/bin" -Verifier "$TEMPLATES_DIR/bin/ps/Diff-Agent.ps1" \
       -ConfigDirectory "$TMP_DIR/config" "${extras_args[@]}" > "$TMP_DIR/ps-result.txt" 2>&1 || rc=$?
+    INVOCATIONS=$((INVOCATIONS + 1))
     if [[ "$rc" != "$expected" ]] || ! grep -Fq "$action" "$TMP_DIR/ps-result.txt"; then
       cat "$TMP_DIR/ps-result.txt" >&2
       echo "FAIL: PowerShell $scenario exit=$rc expected=$expected" >&2
@@ -126,7 +154,63 @@ PY
     fi
     if [[ "$expected" != 3 ]]; then
       grep -Fq 'skills/unrelated-skill' "$TMP_DIR/ps-result.txt"
+      if [[ "$action" == '? REAPPLY' ]]; then
+        grep -Fq 'configured hooks will be reapplied' "$TMP_DIR/ps-result.txt"
+      fi
     fi
   fi
 done
-echo 'PASS: hook redeployment detects assembler defaults and definition updates; identical hooks skip; failed comparisons do not report no change'
+
+python3 - "$TEMPLATES_DIR" "$TMP_DIR" <<'PY'
+from contextlib import redirect_stderr, redirect_stdout
+from copy import deepcopy
+import io
+import json
+from pathlib import Path
+import runpy
+import sys
+
+templates, temporary = map(Path, sys.argv[1:])
+helper = runpy.run_path(str(templates / "bin/compare-hooks.py"))
+compare = helper["compare"]
+base = {"name": "sample", "properties": {"hook": {}}}
+expected = {"hooks": [base]}
+deployed = deepcopy(base)
+deployed["properties"] = dict(helper["PROPERTY_DEFAULTS"], hook=dict(helper["HOOK_DEFAULTS"]))
+assert compare(expected, [deployed])[0]["action"] == "MATCH"
+assert compare({}, []) == []
+
+checks = 2
+for section, values in (
+    ("hook", {"type": "command", "prompt": "new", "command": "new", "script": "new",
+              "matcher": "Tool", "timeout": 5, "model": "other", "failMode": "block",
+              "maxRejections": 2, "sources": ["Conversation"]}),
+    ("properties", {"eventType": "Start", "activationMode": "onDemand", "description": "changed"}),
+):
+    for key, value in values.items():
+        changed = deepcopy(deployed)
+        target = changed["properties"]["hook"] if section == "hook" else changed["properties"]
+        target[key] = value
+        assert compare(expected, [changed])[0]["action"] == "UPDATE", key
+        checks += 1
+
+local, remote = temporary / "local.json", temporary / "remote.json"
+for invalid in ([], {"hooks": None}, {"hooks": {}}, {"hooks": [base, base]},
+                {"hooks": [{"name": "bad", "properties": {"hook": []}}]}):
+    local.write_text(json.dumps(invalid), encoding="utf-8")
+    remote.write_text("{", encoding="utf-8")
+    with redirect_stderr(io.StringIO()):
+        assert helper["main"]([str(local), str(remote)]) == 3
+    checks += 1
+local.write_text(json.dumps(expected), encoding="utf-8")
+for invalid in ("{", "{}", "null", json.dumps([base, base]),
+                json.dumps([{"name": "bad", "properties": {"hook": []}}])):
+    remote.write_text(invalid, encoding="utf-8")
+    with redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+        assert helper["main"]([str(local), str(remote)]) == 2
+    checks += 1
+print(f"PASS: {checks} hook-default and local/deployed error contract checks")
+PY
+
+echo "PASS: $INVOCATIONS diff entry-point invocations"
+echo 'PASS: hook redeployment detects defaults, updates and removed fields; identical hooks skip; unreadable deployed hooks reapply; ARM-only runs are not blocked'

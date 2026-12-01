@@ -237,8 +237,11 @@ patterns. New names following those conventions are covered automatically;
 names outside them (for example `RecycleApplication`) are not. The two CLI
 entry points remain explicit because their command arguments determine the action.
 
-AWS checks ordinary tools' operation names (including `batch-delete-*`), not
-their arguments. Generic forwarding tools (`call_aws`, `run_script`, ...,
+AWS checks ordinary tools' names, not their arguments: a name is destructive when
+its operation starts with a destructive verb (including `batch-delete-*`) or any
+snake_case, kebab-case or PascalCase word is one (`delete_bucket`,
+`cloud_formation_delete_stack`, `s3-delete-object`). Generic forwarding tools
+(`call_aws`, `run_script`, ...,
 including proxy-prefixed names such as `aws___call_aws`) are parsed for
 `aws <service> <operation>` in top-level string arguments: recognized destructive
 operations are denied and every other forwarded request asks for approval.
@@ -273,7 +276,12 @@ already exists; customer definitions take precedence. Apply the assembled
 extras through `apply-extras.sh` or `Apply-Extras.ps1`. Deployment change
 detection compares these assembled hook definitions, including matcher, type
 and normalized script content, so an added default or changed same-name hook
-requires deployment. Identical definitions do not require redeployment.
+requires deployment. Fields omitted locally are compared with the data-plane
+defaults, so removing a field (for example `maxRejections`) is also an update.
+Identical definitions do not require redeployment. If deployed hooks cannot be
+read (for example, no data-plane access), configured hooks are reported for
+reapplication and deployment continues; configurations without hooks are unaffected by the
+unavailable hook comparison.
 The toggle has no effect until the assembled extras are actually applied.
 
 ## PowerShell

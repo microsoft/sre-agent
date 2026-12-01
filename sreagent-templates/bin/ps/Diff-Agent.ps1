@@ -10,7 +10,7 @@
       0 = no changes (everything matches)
       1 = changes detected (prints diff table)
       2 = agent doesn't exist (all items will be created)
-      3 = hook assembly/comparison unavailable
+      3 = local hook assembly/comparison input invalid
 
 .PARAMETER Subscription
     Azure subscription ID.
@@ -154,8 +154,7 @@ if (-not $Endpoint -or $Endpoint -eq 'null') {
 
 $Token = az account get-access-token --resource https://azuresre.dev --query accessToken -o tsv 2>$null
 if (-not $Token) {
-    Write-Host 'FAIL: Could not get data-plane token' -ForegroundColor Red
-    exit 1
+    Write-Warning 'Data-plane token unavailable; configured hooks cannot be compared and will be reapplied.'
 }
 
 function Invoke-Dp {
@@ -245,19 +244,49 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Hook assembly failed (exit $LASTEXITCODE)" }
         $ExtrasFile = "${prefix}.extras.json"
     }
-    $response = Invoke-WebRequest -Uri "${Endpoint}/api/v2/extendedAgent/hooks" `
-        -Headers @{ Authorization = "Bearer $Token" } -TimeoutSec 60 -SkipHttpErrorCheck
-    if ($response.StatusCode -lt 200 -or $response.StatusCode -ge 300) {
-        throw "Hook read failed (HTTP $($response.StatusCode))"
-    }
     $deployedFile = Join-Path $ScratchDirectory 'deployed-hooks.json'
-    Set-Content -LiteralPath $deployedFile -Value $response.Content -Encoding utf8
-    $rows = & $Python (Join-Path (Split-Path $PSScriptRoot -Parent) 'compare-hooks.py') $ExtrasFile $deployedFile
-    if ($LASTEXITCODE -ne 0) { throw "Hook comparison failed (exit $LASTEXITCODE)" }
-    foreach ($row in (ConvertFrom-Json -InputObject ($rows -join "`n"))) {
+    $compareScript = Join-Path (Split-Path $PSScriptRoot -Parent) 'compare-hooks.py'
+    Set-Content -LiteralPath $deployedFile -Value '[]' -Encoding utf8
+    $localOutput = & $Python $compareScript $ExtrasFile $deployedFile
+    if ($LASTEXITCODE -ne 0) { throw "Hook comparison failed: invalid assembled hooks (exit $LASTEXITCODE)" }
+    $localRows = @(ConvertFrom-Json -InputObject ($localOutput -join "`n"))
+    $rows = $null
+    $response = $null
+    if ($Token) {
+        try {
+            $response = Invoke-WebRequest -Uri "${Endpoint}/api/v2/extendedAgent/hooks" `
+                -Headers @{ Authorization = "Bearer $Token" } -TimeoutSec 60 -SkipHttpErrorCheck
+            if ($response.StatusCode -lt 200 -or $response.StatusCode -ge 300) {
+                Write-Warning "Deployed hooks could not be read (HTTP $($response.StatusCode))."
+            }
+        } catch [System.Net.Http.HttpRequestException], [System.Net.WebException], [System.OperationCanceledException], [System.TimeoutException] {
+            Write-Warning "Deployed hooks could not be read: $($_.Exception.Message)"
+        }
+    }
+    if ($response -and $response.StatusCode -ge 200 -and $response.StatusCode -lt 300) {
+        $content = if ($response.Content -is [byte[]]) {
+            [Text.Encoding]::UTF8.GetString($response.Content)
+        } else { [string]$response.Content }
+        Set-Content -LiteralPath $deployedFile -Value $content -Encoding utf8
+        $output = & $Python $compareScript $ExtrasFile $deployedFile
+        $compareExit = $LASTEXITCODE
+        if ($compareExit -eq 0) {
+            $rows = @(ConvertFrom-Json -InputObject ($output -join "`n"))
+        } elseif ($compareExit -ne 2) {
+            throw "Hook comparison failed (exit $compareExit)"
+        }
+    }
+    if ($null -eq $rows) {
+        if ($localRows.Count -gt 0) {
+            Write-Warning 'Deployed hooks could not be read; configured hooks will be reapplied.'
+        }
+        $rows = @($localRows | ForEach-Object { [pscustomobject]@{ name = $_.name; action = 'UNVERIFIED' } })
+    }
+    foreach ($row in $rows) {
         switch ($row.action) {
             'CREATE' { $Results.Add([pscustomobject]@{Resource = "hooks/$($row.name)"; Action = '+ CREATE'}); $Creates++ }
             'UPDATE' { $Results.Add([pscustomobject]@{Resource = "hooks/$($row.name)"; Action = '~ UPDATE (definition changed)'}); $Creates++ }
+            'UNVERIFIED' { $Results.Add([pscustomobject]@{Resource = "hooks/$($row.name)"; Action = '? REAPPLY (deployed hooks unavailable)'}); $Creates++ }
             'MATCH' { $Results.Add([pscustomobject]@{Resource = "hooks/$($row.name)"; Action = '= match'}); $Unchanged++ }
             'ORPHAN' { $Results.Add([pscustomobject]@{Resource = "hooks/$($row.name)"; Action = '- ORPHAN (deployed, not in config)'}); $Orphans++; $Unchanged++ }
         }

@@ -25,8 +25,14 @@ spec:
           raise ValueError("Expected an aws-mcp_ tool name")
       name = re.sub(r"^aws_{2,}", "", tool_name[len("aws-mcp_"):])
 
+      VERBS = ("delete", "terminate", "remove", "destroy", "stop")
+      DESTRUCTIVE_WORDS = set(VERBS) | {"rm", "rb"}
+
       def is_destructive(operation):
-          return bool(re.match(r"(?:batch[-_]?)?(delete|terminate|remove|destroy|stop)", operation, re.IGNORECASE)) or operation.lower() in {"rm", "rb"}
+          if re.match(r"(?:batch[-_]?)?(?:" + "|".join(VERBS) + ")", operation, re.IGNORECASE):
+              return True
+          words = re.split(r"[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", operation)
+          return any(word.lower() in DESTRUCTIVE_WORDS for word in words if word)
 
       value_options = {
           "--profile", "--region", "--endpoint-url", "--output", "--query",
@@ -66,8 +72,7 @@ spec:
                   if operation_index < len(tokens) and is_destructive(tokens[operation_index]):
                       deny = True
       else:
-          _, separator, operation = name.partition("_")
-          deny = is_destructive(operation if separator else name)
+          deny = is_destructive(name) or is_destructive(name.partition("_")[2])
       if deny:
           print(json.dumps({
               "ok": False,
