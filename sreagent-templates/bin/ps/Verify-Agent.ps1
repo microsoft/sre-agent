@@ -408,7 +408,7 @@ if ($ExpHookNames) {
 }
 
 $PreToolHooks = @((ConvertFrom-Json -InputObject $Hooks -AsHashtable).value |
-    Where-Object { $_.properties.eventType -eq 'PreToolUse' })
+    Where-Object { ([string]$_.properties.eventType).Trim() -eq 'PreToolUse' })
 if ($PreToolHooks.Count -gt 0) {
     $ToolInventory = Invoke-Dp '/api/v2/agent/tools'
     try {

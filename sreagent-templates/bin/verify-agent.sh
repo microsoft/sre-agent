@@ -250,7 +250,8 @@ EXP_HOOK_NAMES=$(exp_list '.hooks')
 check "Hooks" "$HOOK_CT" "$EXP_HOOK_CT" "$COLLECTION_COUNT_MODE"
 [[ -n "$EXP_HOOK_NAMES" ]] && check "Hook names" "$HOOK_NAMES" "$EXP_HOOK_NAMES" "$COLLECTION_NAME_MODE" || RESULTS="${RESULTS}\n  Hook names|${HOOK_NAMES}|—|"
 
-PRETOOL_HOOKS=$(echo "$HOOKS" | jq -c '(.value // .)[] | select(.properties.eventType == "PreToolUse")')
+# The runtime parses event types case-insensitively; normalize before selecting.
+PRETOOL_HOOKS=$(echo "$HOOKS" | jq -c '(.value // .)[] | select((.properties.eventType | gsub("^\\s+|\\s+$"; "") | ascii_downcase) == "pretooluse")')
 if [[ -n "$PRETOOL_HOOKS" ]]; then
   if ! TOOLS=$(curl -fsS --connect-timeout 10 --max-time 60 \
     "$ENDPOINT/api/v2/agent/tools" -H "Authorization: Bearer ${TOKEN}"); then

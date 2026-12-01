@@ -62,8 +62,8 @@ case "$url" in
     printf '%s\n' '{"value":[{"name":"alert-investigator"}]}' ;;
   */api/v2/extendedAgent/hooks)
     if [[ "${HOOK_TEST_MODE:-}" == "hooks-error" ]]; then exit 22; fi
-    jq -cn --arg matcher "${HOOK_TEST_MATCHER-$HOOK_POLICY_MATCHER}" \
-      '{value:[{name:"evidence-checklist",properties:{eventType:"Stop"}},{name:"cli-review",properties:{eventType:"PreToolUse",hook:{matcher:$matcher}}}]}' ;;
+    jq -cn --arg matcher "${HOOK_TEST_MATCHER-$HOOK_POLICY_MATCHER}" --arg event "${HOOK_TEST_EVENT-PreToolUse}" \
+      '{value:[{name:"evidence-checklist",properties:{eventType:"Stop"}},{name:"cli-review",properties:{eventType:$event,hook:{matcher:$matcher}}}]}' ;;
   */api/v2/agent/tools)
     case "${HOOK_TEST_MODE:-}" in
       http-error) exit 22 ;;
@@ -118,6 +118,23 @@ for matcher in '^(restart_|scale_).*' 'runazcliwritecommands' 'RunAzCliWrite' ''
   fi
   grep -q 'Hook matcher (cli-review).*FAIL' "$TMP_DIR/bash-invalid.txt" || { cat "$TMP_DIR/bash-invalid.txt" >&2; exit 1; }
 done
+# Event names are case-insensitive at runtime, so every spelling must be checked.
+for event in 'pretooluse' 'PRETOOLUSE' ' PreToolUse '; do
+  if HOOK_TEST_EVENT="$event" HOOK_TEST_MATCHER='^(restart_|scale_).*' PATH="$MOCK_BIN:$PATH" bash "$TEMPLATES_DIR/bin/verify-agent.sh" \
+    test-subscription test-resource-group test-agent --expected "$TMP_DIR/expected" \
+    > "$TMP_DIR/bash-event.txt" 2>&1; then
+    echo "FAIL: Bash verification skipped event '$event'" >&2
+    exit 1
+  fi
+  grep -q 'Hook matcher (cli-review).*FAIL' "$TMP_DIR/bash-event.txt" || { cat "$TMP_DIR/bash-event.txt" >&2; exit 1; }
+  if ! HOOK_TEST_EVENT="$event" PATH="$MOCK_BIN:$PATH" bash "$TEMPLATES_DIR/bin/verify-agent.sh" \
+    test-subscription test-resource-group test-agent --expected "$TMP_DIR/expected" \
+    > "$TMP_DIR/bash-event-valid.txt" 2>&1; then
+    cat "$TMP_DIR/bash-event-valid.txt" >&2
+    exit 1
+  fi
+  grep -q 'Hook matcher (cli-review).*PASS' "$TMP_DIR/bash-event-valid.txt"
+done
 for mode in http-error invalid-json invalid-shape empty disabled hooks-error; do
   if HOOK_TEST_MODE="$mode" PATH="$MOCK_BIN:$PATH" bash "$TEMPLATES_DIR/bin/verify-agent.sh" \
     test-subscription test-resource-group test-agent --expected "$TMP_DIR/expected" \
@@ -164,6 +181,22 @@ EOF
       exit 1
     fi
     grep -q 'Hook matcher (cli-review).*FAIL' "$TMP_DIR/powershell-invalid.txt" || { cat "$TMP_DIR/powershell-invalid.txt" >&2; exit 1; }
+  done
+  for event in 'pretooluse' 'PRETOOLUSE' ' PreToolUse '; do
+    if HOOK_TEST_EVENT="$event" HOOK_TEST_MATCHER='^(restart_|scale_).*' pwsh -NoLogo -NoProfile -File "$TMP_DIR/verify-harness.ps1" \
+      -MockDirectory "$TMP_DIR/bin" -Verifier "$TEMPLATES_DIR/bin/ps/Verify-Agent.ps1" \
+      -Expected "$TMP_DIR/expected" > "$TMP_DIR/powershell-event.txt" 2>&1; then
+      echo "FAIL: PowerShell verification skipped event '$event'" >&2
+      exit 1
+    fi
+    grep -q 'Hook matcher (cli-review).*FAIL' "$TMP_DIR/powershell-event.txt" || { cat "$TMP_DIR/powershell-event.txt" >&2; exit 1; }
+    if ! HOOK_TEST_EVENT="$event" pwsh -NoLogo -NoProfile -File "$TMP_DIR/verify-harness.ps1" \
+      -MockDirectory "$TMP_DIR/bin" -Verifier "$TEMPLATES_DIR/bin/ps/Verify-Agent.ps1" \
+      -Expected "$TMP_DIR/expected" > "$TMP_DIR/powershell-event-valid.txt" 2>&1; then
+      cat "$TMP_DIR/powershell-event-valid.txt" >&2
+      exit 1
+    fi
+    grep -q 'Hook matcher (cli-review).*PASS' "$TMP_DIR/powershell-event-valid.txt"
   done
   for mode in http-error invalid-json invalid-shape empty disabled hooks-error; do
     if HOOK_TEST_MODE="$mode" pwsh -NoLogo -NoProfile -File "$TMP_DIR/verify-harness.ps1" \
