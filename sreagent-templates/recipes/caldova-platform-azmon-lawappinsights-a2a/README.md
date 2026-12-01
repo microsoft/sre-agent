@@ -13,6 +13,20 @@ Shared-platform SRE Agent for Caldova Pharmacy. It observes the portal and gatew
   -o caldova-platform-sre/
 ```
 
+## Optional Agent ID and Agent 365 user
+
+Agent 365 identity provisioning is a preview feature and is **off by default**. To create the Microsoft Entra Agent ID and its associated Agent 365 user during deployment, add:
+
+```bash
+  --set enableAgent365Identity=true \
+  --set agentIdentitySponsorObjectId=<sponsor-object-id> \
+  --set agentUserDomain=<verified-tenant-domain>
+```
+
+You can also override `agentIdentityName`, `agentIdentityTenantId`, `agentUserName`, and `agentUserDisplayName`; otherwise the recipe uses portable defaults and the deployment tenant. Keep `enableAgent365Identity=false` (or omit it) to deploy neither resource. Turning the setting off later does not delete an identity or user that was already provisioned.
+
+The Agent 365 user needs an eligible Microsoft 365 license before it can participate in Teams chat. Agent 365 observability can receive chat prompts, responses, and tool content, and there is no per-agent data opt-out after integration is enabled. Review the [Agent ID setup](https://sre.azure.com/docs/tutorials/agent-config/setup-entra-agent-id) and [Teams integration](https://sre.azure.com/docs/tutorials/connectors/setup-teams-integration) guidance before enabling it.
+
 Deploy all three Caldova agents before applying extras so the target agent cards and managed identities are available.
 
 ```bash

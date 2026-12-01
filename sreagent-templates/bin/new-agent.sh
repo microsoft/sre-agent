@@ -247,6 +247,21 @@ _map_value() {
     *) echo "$v" ;;
   esac
 }
+
+_bool_literal() {
+  local key="$1"
+  local value
+  value=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+  case "$value" in
+    true|1|yes|y|on) echo "true" ;;
+    false|0|no|n|off|"") echo "false" ;;
+    *)
+      echo "Error: ${key} must be a boolean value (true/false, yes/no, on/off, or 1/0), got '${2}'" >&2
+      return 1
+      ;;
+  esac
+}
+
 # Apply mappings to collected values
 MAPPED_FILE=$(mktemp /tmp/mapped.XXXXXX)
 while IFS="=" read -r key val || [[ -n "$key" ]]; do
@@ -258,8 +273,10 @@ mv "$MAPPED_FILE" "$VALUES_FILE"
 for file in $(find "$OUTPUT" -type f \( -name '*.json' -o -name '*.yaml' \)); do
   content=$(cat "$file")
   while IFS="=" read -r key val || [[ -n "$key" ]]; do
-    # Handle {{key:bool}} — converts non-empty to true, empty to false
-    content=$(echo "$content" | sed "s|\"{{${key}:bool}}\"|$(if [[ -n "$val" ]]; then echo "true"; else echo "false"; fi)|g")
+    if echo "$content" | grep -q "{{${key}:bool}}"; then
+      bool_val=$(_bool_literal "$key" "$val") || exit 1
+      content=$(echo "$content" | sed "s|\"{{${key}:bool}}\"|${bool_val}|g")
+    fi
     # Handle {{key}} that's a comma-separated list → JSON array
     if [[ "$key" == "targetRGs" && "$val" == *,* ]]; then
       json_array=$(echo "$val" | tr ',' '\n' | sed 's/^ */"/;s/ *$/"/;' | paste -s -d, - | sed 's/^/[/;s/$/]/')

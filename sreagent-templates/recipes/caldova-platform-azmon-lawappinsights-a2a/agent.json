@@ -1,7 +1,7 @@
 {
   "_recipe": "caldova-platform-azmon-lawappinsights-a2a",
   "_scenario": "caldova-platform-azmon-lawappinsights-a2a",
-  "_description": "Caldova Pharmacy shared-platform SRE Agent with Azure observability and one-level A2A delegation.",
+  "_description": "Caldova Pharmacy shared-platform SRE Agent with Azure observability, one-level A2A delegation, and optional Microsoft Entra Agent ID plus Agent 365 user provisioning.",
   "_prerequisites": [
     "Caldova platform resource group",
     "Application Insights component",
@@ -40,6 +40,35 @@
       "ask": "Platform Application Insights Application ID",
       "required": true
     },
+    "enableAgent365Identity": {
+      "ask": "Create a Microsoft Entra Agent ID and Agent 365 user",
+      "default": "false",
+      "options": [
+        "true",
+        "false"
+      ]
+    },
+    "agentIdentityName": {
+      "ask": "Agent ID name",
+      "default": "caldova-platform-sre-agent-identity"
+    },
+    "agentIdentitySponsorObjectId": {
+      "ask": "Agent ID sponsor object ID (required when Agent 365 is enabled)"
+    },
+    "agentIdentityTenantId": {
+      "ask": "Microsoft Entra tenant ID (blank uses the deployment tenant)"
+    },
+    "agentUserName": {
+      "ask": "Agent 365 user name",
+      "default": "caldova-platform-sre-a365"
+    },
+    "agentUserDomain": {
+      "ask": "Agent 365 user domain (required when Agent 365 is enabled)"
+    },
+    "agentUserDisplayName": {
+      "ask": "Agent 365 user display name",
+      "default": "Caldova Platform SRE Agent"
+    },
     "modelProvider": {
       "ask": "AI model provider",
       "default": "Anthropic",
@@ -68,6 +97,17 @@
   "tags": {
     "application": "caldova-pharmacy",
     "team": "platform"
+  },
+  "agent365": {
+    "enabled": "{{enableAgent365Identity:bool}}",
+    "identityName": "{{agentIdentityName}}",
+    "sponsorObjectId": "{{agentIdentitySponsorObjectId}}",
+    "tenantId": "{{agentIdentityTenantId}}",
+    "agentUser": {
+      "userName": "{{agentUserName}}",
+      "domain": "{{agentUserDomain}}",
+      "displayName": "{{agentUserDisplayName}}"
+    }
   },
   "toggles": {
     "enableA2A": true,

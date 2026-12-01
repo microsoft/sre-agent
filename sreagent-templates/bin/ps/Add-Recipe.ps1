@@ -6,7 +6,8 @@
     Augments an existing agent with a recipe's config files. Auto-detects values
     already configured (DT, LAW, GitHub repo, etc.) — only prompts for missing values.
 
-    Does NOT overwrite agent.json identity/access/model — only merges toggles.
+    Does NOT overwrite agent.json identity/access/model. It merges toggles and
+    optional Agent 365 identity provisioning settings.
     Does NOT duplicate connectors — skips if connector name already exists.
 
 .EXAMPLE
@@ -50,6 +51,22 @@ $RecipesDir = Join-Path (Split-Path $BinDir -Parent) 'recipes'
 . (Join-Path $ScriptDir 'Check-Prerequisites.ps1')
 if (-not (Test-Prerequisites)) { exit 1 }
 . (Join-Path $ScriptDir 'Invoke-Jq.ps1')
+
+function ConvertTo-BooleanLiteral {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Key,
+
+        [AllowEmptyString()]
+        [string]$Value
+    )
+
+    switch ($Value.Trim().ToLowerInvariant()) {
+        { $_ -in @('true', '1', 'yes', 'y', 'on') } { return 'true' }
+        { $_ -in @('false', '0', 'no', 'n', 'off', '') } { return 'false' }
+        default { throw "$Key must be a boolean value (true/false, yes/no, on/off, or 1/0), got '$Value'." }
+    }
+}
 
 # ─────────────────────────── Parse -Set into hashtable ───────────────────────────
 
@@ -271,6 +288,14 @@ if ($recipeToggles -and $recipeToggles -ne '{}') {
 }
 else { Write-Host '  no toggles to merge' }
 
+$recipeAgent365 = Invoke-Jq -Compact -Filter '.agent365 // empty' -InputFile $RecipeAgentJson
+if ($recipeAgent365) {
+    $tmpAgentJson = "$AgentAgentJson.tmp"
+    Invoke-Jq -Raw -Filter ".agent365 = $recipeAgent365" -InputFile $AgentAgentJson | Set-Content $tmpAgentJson -NoNewline
+    Move-Item $tmpAgentJson $AgentAgentJson -Force
+    Write-Host '  merged Agent 365 identity settings'
+}
+
 # ─────────────────────────── Append connectors ───────────────────────────
 
 $RecipeConnJson = Join-Path $RecipeDir 'connectors.json'
@@ -326,8 +351,10 @@ if ($Values.Count -gt 0) {
             $placeholder = "{{$($kv.Key)}}"
             $boolPlaceholder = "`"{{$($kv.Key):bool}}`""
             if ($content -match [regex]::Escape($placeholder) -or $content -match [regex]::Escape($boolPlaceholder)) {
-                $boolVal = if ($kv.Value) { 'true' } else { 'false' }
-                $content = $content -replace [regex]::Escape($boolPlaceholder), $boolVal
+                if ($content.Contains($boolPlaceholder)) {
+                    $boolVal = ConvertTo-BooleanLiteral -Key $kv.Key -Value ([string]$kv.Value)
+                    $content = $content -replace [regex]::Escape($boolPlaceholder), $boolVal
+                }
                 $content = $content -replace [regex]::Escape($placeholder), $kv.Value
                 $changed = $true
             }

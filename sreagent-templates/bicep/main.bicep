@@ -99,6 +99,22 @@ param usePrivateDnsResolution bool = false
 @description('Optional. Enable incoming or outgoing A2A connections. Configure connections post-deploy with a2a.json.')
 param enableA2A bool = false
 
+// ── Microsoft Entra Agent ID + Agent 365 user ──
+@description('Optional. Provision a Microsoft Entra Agent ID and its Agent 365 user for native Teams integration. Disabled by default. Review Agent 365 data handling before enabling.')
+param enableAgent365Identity bool = false
+@description('Conditional. Agent ID name. Defaults to <agentName>-agent-identity.')
+param agentIdentityName string = ''
+@description('Conditional. Sponsor user or supported group object ID. Required when enableAgent365Identity=true.')
+param agentIdentitySponsorObjectId string = ''
+@description('Conditional. Microsoft Entra tenant ID. Defaults to the deployment tenant.')
+param agentIdentityTenantId string = ''
+@description('Conditional. User name portion of the Agent 365 user principal name. Defaults to <agentName>-a365.')
+param agentUserName string = ''
+@description('Conditional. Domain portion of the Agent 365 user principal name. Required when enableAgent365Identity=true.')
+param agentUserDomain string = ''
+@description('Conditional. Agent 365 user display name. Defaults to the agent name.')
+param agentUserDisplayName string = ''
+
 // ── Connector: Application Insights ──
 @description('Optional. Enable an Application Insights connector. Requires appInsightsResourceId + appInsightsAppId.')
 param enableAppInsightsConnector bool = false
@@ -202,6 +218,13 @@ module core './agent-core.bicep' = {
     defaultModelName: defaultModelName
     tags: tags
     enableA2A: enableA2A
+    enableAgent365Identity: enableAgent365Identity
+    agentIdentityName: agentIdentityName
+    agentIdentitySponsorObjectId: agentIdentitySponsorObjectId
+    agentIdentityTenantId: agentIdentityTenantId
+    agentUserName: agentUserName
+    agentUserDomain: agentUserDomain
+    agentUserDisplayName: agentUserDisplayName
     existingManagedIdentityId: existingManagedIdentityId
     existingAgentAppInsightsId: existingAgentAppInsightsId
     skipRoleAssignments: skipRoleAssignments

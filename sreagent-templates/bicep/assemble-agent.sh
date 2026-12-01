@@ -173,6 +173,27 @@ MONTHLY_LIMIT=$(echo "$AGENT_JSON"   | jq -r '.monthlyAgentUnitLimit // 10000')
 TAGS=$(echo "$AGENT_JSON"            | jq -c '.tags // {}')
 EXISTING_UAMI=$(echo "$AGENT_JSON"   | jq -r '.existingUamiId // ""')
 EXISTING_AI=$(echo "$AGENT_JSON"    | jq -r '.existingAgentAppInsightsId // ""')
+AGENT365_ENABLED=$(echo "$AGENT_JSON" | jq -r '.agent365.enabled // false')
+AGENT_IDENTITY_NAME=$(echo "$AGENT_JSON" | jq -r '.agent365.identityName // ""')
+AGENT_IDENTITY_SPONSOR=$(echo "$AGENT_JSON" | jq -r '.agent365.sponsorObjectId // ""')
+AGENT_IDENTITY_TENANT=$(echo "$AGENT_JSON" | jq -r '.agent365.tenantId // ""')
+AGENT_USER_NAME=$(echo "$AGENT_JSON" | jq -r '.agent365.agentUser.userName // ""')
+AGENT_USER_DOMAIN=$(echo "$AGENT_JSON" | jq -r '.agent365.agentUser.domain // ""')
+AGENT_USER_DISPLAY_NAME=$(echo "$AGENT_JSON" | jq -r '.agent365.agentUser.displayName // ""')
+
+if [[ "$AGENT365_ENABLED" != "true" && "$AGENT365_ENABLED" != "false" ]]; then
+  echo "Error: agent365.enabled must be true or false" >&2
+  exit 1
+fi
+if [[ "$AGENT365_ENABLED" == "true" ]]; then
+  missing=()
+  [[ -n "$AGENT_IDENTITY_SPONSOR" ]] || missing+=("agent365.sponsorObjectId")
+  [[ -n "$AGENT_USER_DOMAIN" ]] || missing+=("agent365.agentUser.domain")
+  if [[ ${#missing[@]} -gt 0 ]]; then
+    echo "Error: Agent 365 identity provisioning requires: ${missing[*]}" >&2
+    exit 1
+  fi
+fi
 
 # ── Network configuration ──
 NET_TYPE=$(echo "$AGENT_JSON" | jq -r '.networkConfiguration.type // "unrestricted"' | tr '[:upper:]' '[:lower:]')
@@ -356,6 +377,13 @@ jq -n \
   --argjson tags "$TAGS" \
   --arg existingUami "$EXISTING_UAMI" \
   --arg existingAi "$EXISTING_AI" \
+  --argjson enableAgent365 "$AGENT365_ENABLED" \
+  --arg agentIdentityName "$AGENT_IDENTITY_NAME" \
+  --arg agentIdentitySponsor "$AGENT_IDENTITY_SPONSOR" \
+  --arg agentIdentityTenant "$AGENT_IDENTITY_TENANT" \
+  --arg agentUserName "$AGENT_USER_NAME" \
+  --arg agentUserDomain "$AGENT_USER_DOMAIN" \
+  --arg agentUserDisplayName "$AGENT_USER_DISPLAY_NAME" \
   --arg vnetSubnetId "$NET_SUBNET_ID" \
   --arg egressMode "$EGRESS_MODE" \
   --argjson allowedHosts "$NET_ALLOWED_HOSTS" \
@@ -390,6 +418,13 @@ jq -n \
       "tags":                            { "value": $tags },
       "existingManagedIdentityId":     { "value": $existingUami },
       "existingAgentAppInsightsId":    { "value": $existingAi },
+      "enableAgent365Identity":        { "value": $enableAgent365 },
+      "agentIdentityName":             { "value": $agentIdentityName },
+      "agentIdentitySponsorObjectId":  { "value": $agentIdentitySponsor },
+      "agentIdentityTenantId":         { "value": $agentIdentityTenant },
+      "agentUserName":                 { "value": $agentUserName },
+      "agentUserDomain":               { "value": $agentUserDomain },
+      "agentUserDisplayName":          { "value": $agentUserDisplayName },
       "vnetSubnetId":                  { "value": $vnetSubnetId },
       "egressMode":                    { "value": $egressMode },
       "allowedHosts":                  { "value": $allowedHosts },

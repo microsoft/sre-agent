@@ -245,6 +245,26 @@ $monthlyLimit   = $agentJson | Invoke-Jq -Raw -Filter '.monthlyAgentUnitLimit //
 $tags           = $agentJson | Invoke-Jq -Compact -Filter '.tags // {}'
 $existingUami   = $agentJson | Invoke-Jq -Raw -Filter '.existingUamiId // empty'
 $existingAi     = $agentJson | Invoke-Jq -Raw -Filter '.existingAgentAppInsightsId // empty'
+$agent365EnabledText = $agentJson | Invoke-Jq -Raw -Filter '.agent365.enabled // false'
+$agentIdentityName = $agentJson | Invoke-Jq -Raw -Filter '.agent365.identityName // empty'
+$agentIdentitySponsor = $agentJson | Invoke-Jq -Raw -Filter '.agent365.sponsorObjectId // empty'
+$agentIdentityTenant = $agentJson | Invoke-Jq -Raw -Filter '.agent365.tenantId // empty'
+$agentUserName = $agentJson | Invoke-Jq -Raw -Filter '.agent365.agentUser.userName // empty'
+$agentUserDomain = $agentJson | Invoke-Jq -Raw -Filter '.agent365.agentUser.domain // empty'
+$agentUserDisplayName = $agentJson | Invoke-Jq -Raw -Filter '.agent365.agentUser.displayName // empty'
+
+if ($agent365EnabledText -notin @('true', 'false')) {
+    throw 'agent365.enabled must be true or false.'
+}
+$agent365Enabled = $agent365EnabledText -eq 'true'
+if ($agent365Enabled) {
+    $missing = @()
+    if ([string]::IsNullOrWhiteSpace($agentIdentitySponsor)) { $missing += 'agent365.sponsorObjectId' }
+    if ([string]::IsNullOrWhiteSpace($agentUserDomain)) { $missing += 'agent365.agentUser.domain' }
+    if ($missing.Count -gt 0) {
+        throw "Agent 365 identity provisioning requires: $($missing -join ', ')"
+    }
+}
 
 Write-Log "Agent: $agentName ($agentLoc, $agentRg)"
 
@@ -542,6 +562,13 @@ $paramsObj = [ordered]@{
         'tags'                        = @{ value = (Ensure-Obj $tagsObj) }
         'existingManagedIdentityId'   = @{ value = $existingUami }
         'existingAgentAppInsightsId'  = @{ value = $existingAi }
+        'enableAgent365Identity'      = @{ value = $agent365Enabled }
+        'agentIdentityName'           = @{ value = $agentIdentityName }
+        'agentIdentitySponsorObjectId'= @{ value = $agentIdentitySponsor }
+        'agentIdentityTenantId'       = @{ value = $agentIdentityTenant }
+        'agentUserName'               = @{ value = $agentUserName }
+        'agentUserDomain'             = @{ value = $agentUserDomain }
+        'agentUserDisplayName'        = @{ value = $agentUserDisplayName }
         'enableAppInsightsConnector'  = @{ value = [bool](Get-Prop $ctogObj    'enableAppInsightsConnector'  $false) }
         'appInsightsResourceId'       = @{ value = [string](Get-Prop $ctogObj  'appInsightsResourceId'       '') }
         'appInsightsAppId'            = @{ value = [string](Get-Prop $ctogObj  'appInsightsAppId'            '') }
