@@ -151,7 +151,7 @@ param scheduledTasks array = []
 @description('Optional. Incident filter definitions (AzMonitor / PagerDuty / ServiceNow rules + handling subagent).')
 param incidentFilters array = []
 
-@description('Optional. Connector definitions for any kind not covered by toggles above (kusto, mcp, github, azuredevops, teams, outlook, servicenow, pagerduty, grafana) or to override a toggle-generated entry.')
+@description('Optional. Connector definitions for any kind not covered by toggles above (kusto, mcp, github, azuredevops, servicenow, pagerduty, grafana, and managed connectors such as Teams and Outlook) or to override a toggle-generated entry. Teams and Outlook connectors use OAuth and require one-time sign-in in the portal after deployment.')
 param connectors array = []
 
 @description('Deprecated compatibility parameter. Entries are only returned by pendingHooks, not deployed. Use config/hooks and apply-extras.sh.')
