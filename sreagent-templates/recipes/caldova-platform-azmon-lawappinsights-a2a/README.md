@@ -36,4 +36,8 @@ Deploy all three Caldova agents before applying extras so the target agent cards
 ./bicep/apply-extras.sh <subscription-id> caldova-agents-rg caldova-platform-sre caldova-platform-sre/
 ```
 
+## Optional ServiceNow incident intake
+
+After deployment, the Caldova lab's [`configure-servicenow.sh`](../../../labs/caldova-pharmacy-a2a/scripts/configure-servicenow.sh) helper can configure this agent as a ServiceNow incident platform and install a P1/P2 Review-mode response plan. It reads credentials from the environment or a hidden password prompt and does not store them in the recipe.
+
 This recipe contains no skills, knowledge documents, or diagnostic instructions.
