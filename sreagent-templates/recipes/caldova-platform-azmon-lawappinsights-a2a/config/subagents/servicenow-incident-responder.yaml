@@ -1,3 +1,4 @@
+enabled: "{{enableServiceNow:bool}}"
 metadata:
   name: servicenow-incident-responder
 spec:

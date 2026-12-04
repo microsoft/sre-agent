@@ -13,16 +13,22 @@ for recipe in caldova-platform-azmon-lawappinsights-a2a caldova-orders-azmon-law
   done
   jq -e '.toggles.enableA2A == true' "${recipe_dir}/agent.json" >/dev/null
   if [[ "$recipe" == "caldova-platform-azmon-lawappinsights-a2a" ]]; then
-    jq -e '.skills == 0 and .subagents == 1 and ."common-prompts" == 0' "${recipe_dir}/expected-config.json" >/dev/null
+    jq -e '.skills == 0 and .subagents == "{{enableServiceNow:count}}" and ."incident-filters" == "{{enableServiceNow:count}}" and ."incident-platforms" == "{{enableServiceNow:count}}" and ."common-prompts" == 0' "${recipe_dir}/expected-config.json" >/dev/null
     responder="${recipe_dir}/config/subagents/servicenow-incident-responder.yaml"
     instructions="${recipe_dir}/config/subagents/servicenow-incident-responder.instructions.md"
+    incident_platform="${recipe_dir}/automations/incident-platforms/servicenow.yaml"
+    incident_filter="${recipe_dir}/automations/incident-filters/caldova-servicenow-p1p2.yaml"
     grep -F 'name: servicenow-incident-responder' "$responder" >/dev/null
+    grep -F 'enabled: "{{enableServiceNow:bool}}"' "$responder" >/dev/null
     grep -F -- '- AcknowledgeIncident' "$responder" >/dev/null
     grep -F -- '- PostDiscussionEntry' "$responder" >/dev/null
     grep -F -- '- ResolveIncident' "$responder" >/dev/null
     grep -F -- '- RemoteAgent' "$responder" >/dev/null
     grep -F 'never put operator prompts or tool instructions in ServiceNow' "$instructions" >/dev/null
-    grep -F 'handlingAgent: "servicenow-incident-responder"' "${ROOT}/../labs/caldova-pharmacy-a2a/scripts/configure-servicenow.sh" >/dev/null
+    grep -F 'platformType: ServiceNow' "$incident_platform" >/dev/null
+    grep -F 'connectionKey:' "$incident_platform" >/dev/null
+    grep -F 'handlingAgent: servicenow-incident-responder' "$incident_filter" >/dev/null
+    grep -F 'agentMode: Review' "$incident_filter" >/dev/null
   else
     jq -e '.skills == 0 and .subagents == 0 and ."common-prompts" == 0' "${recipe_dir}/expected-config.json" >/dev/null
     [[ ! -d "${recipe_dir}/config/skills" ]] || { echo "${recipe} must not include diagnostic skills" >&2; exit 1; }

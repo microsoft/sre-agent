@@ -26,7 +26,6 @@ The application runs on Azure Container Apps. Orders and Medication Risk have in
 
 - [`app/`](app/) - TypeScript services and React portal
 - [`infra/`](infra/) - subscription-scope Bicep
-- [`scripts/configure-servicenow.sh`](scripts/configure-servicenow.sh) - optional ServiceNow incident-platform setup
 - [`../../sreagent-templates/recipes/caldova-platform-azmon-lawappinsights-a2a/`](../../sreagent-templates/recipes/caldova-platform-azmon-lawappinsights-a2a/) - platform agent recipe
 - [`../../sreagent-templates/recipes/caldova-orders-azmon-lawappinsights-a2a/`](../../sreagent-templates/recipes/caldova-orders-azmon-lawappinsights-a2a/) - Orders agent recipe
 - [`../../sreagent-templates/recipes/caldova-medication-risk-azmon-lawappinsights-a2a/`](../../sreagent-templates/recipes/caldova-medication-risk-azmon-lawappinsights-a2a/) - Medication Risk agent recipe
@@ -54,15 +53,7 @@ After all three agents are deployed, apply each generated recipe's extras. The O
 
 ### Optional ServiceNow incident intake
 
-Configure ServiceNow on the shared Platform agent after it is deployed:
-
-```bash
-export SNOW_INSTANCE='https://<instance>.service-now.com'
-export SNOW_USER='<api-user>'
-./scripts/configure-servicenow.sh <subscription-id>
-```
-
-The helper prompts for the password without echoing it. For non-interactive automation, set `SNOW_PASSWORD` in the process environment and unset it immediately afterward. The helper verifies the ServiceNow Table API, configures `caldova-platform-sre` as a ServiceNow incident platform, and installs the `caldova-servicenow-p1p2` response plan for priorities 1 and 2 in Review mode, routed to `servicenow-incident-responder`.
+ServiceNow is off by default in the Platform agent recipe. Set `enableServiceNow=true`; the recipe then prompts for the ServiceNow instance, API username, and hidden password. Applying the generated recipe extras configures the ServiceNow incident platform and installs the `caldova-servicenow-p1p2` response plan for priorities 1 and 2 in Review mode, routed to `servicenow-incident-responder`. When disabled, the generated extras contain no ServiceNow incident platform, response plan, or responder.
 
 The Platform agent recipe includes a custom ServiceNow incident responder with the lifecycle prompt and tools to acknowledge, add work notes, coordinate with the application-team agents, mitigate after approval, verify recovery, and resolve the incident.
 

@@ -188,7 +188,7 @@ print(json.dumps(data))
 
         $result = @($result, $items) -join "`n" | Invoke-Jq -Compact -Slurp -Filter 'add // []'
     }
-    return $result
+    return ($result | Invoke-Jq -Compact -Filter '[.[] | select((if has("enabled") then .enabled else true end) == true) | del(.enabled)]')
 }
 
 # ── Helper: substitute env vars in connector JSON ──

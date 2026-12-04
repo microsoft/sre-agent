@@ -130,7 +130,7 @@ print(json.dumps(data))
       result=$(echo "$result" "$items" | jq -sc 'add // []')
     fi
   done
-  echo "$result"
+  echo "$result" | jq -c '[.[] | select((if has("enabled") then .enabled else true end) == true) | del(.enabled)]'
 }
 
 # ── Helper: substitute env vars in connector JSON ──

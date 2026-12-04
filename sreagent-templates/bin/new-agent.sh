@@ -158,7 +158,14 @@ for key in $PROMPT_KEYS; do
   options=$(echo "$PROMPTS" | jq -r --arg k "$key" '.[$k].options // [] | join(", ")')
   required=$(echo "$PROMPTS" | jq -r --arg k "$key" '.[$k].required // false')
   is_secret=$(echo "$PROMPTS" | jq -r --arg k "$key" '.[$k].secret // false')
+  when_key=$(echo "$PROMPTS" | jq -r --arg k "$key" '.[$k].when.key // ""')
+  when_equals=$(echo "$PROMPTS" | jq -r --arg k "$key" '.[$k].when.equals // ""')
   [[ "$key" == "location" ]] && options=$(paste -s -d, - <<<"$REGION_OPTIONS")
+
+  if [[ -n "$when_key" && "$(_get "$VALUES_FILE" "$when_key")" != "$when_equals" ]]; then
+    _set "$VALUES_FILE" "$key" ""
+    continue
+  fi
 
   # Use preset value if provided
   if _has "$key" "$PRESET_FILE"; then
@@ -277,6 +284,11 @@ for file in $(find "$OUTPUT" -type f \( -name '*.json' -o -name '*.yaml' \)); do
       bool_val=$(_bool_literal "$key" "$val") || exit 1
       content=$(echo "$content" | sed "s|\"{{${key}:bool}}\"|${bool_val}|g")
     fi
+    if echo "$content" | grep -q "{{${key}:count}}"; then
+      bool_val=$(_bool_literal "$key" "$val") || exit 1
+      [[ "$bool_val" == "true" ]] && count_val=1 || count_val=0
+      content=$(echo "$content" | sed "s|\"{{${key}:count}}\"|${count_val}|g")
+    fi
     # Handle {{key}} that's a comma-separated list → JSON array
     if [[ "$key" == "targetRGs" && "$val" == *,* ]]; then
       json_array=$(echo "$val" | tr ',' '\n' | sed 's/^ */"/;s/ *$/"/;' | paste -s -d, - | sed 's/^/[/;s/$/]/')
@@ -287,6 +299,8 @@ for file in $(find "$OUTPUT" -type f \( -name '*.json' -o -name '*.yaml' \)); do
   done < "$VALUES_FILE"
   # Replace any remaining {{...:bool}} placeholders with false (optional params not set)
   content=$(echo "$content" | sed 's|"{{[^}]*:bool}}"| false|g')
+  # Replace any remaining {{...:count}} placeholders with zero
+  content=$(echo "$content" | sed 's|"{{[^}]*:count}}"| 0|g')
   # Replace any remaining {{...}} placeholders with empty string
   content=$(echo "$content" | sed 's|{{[^}]*}}||g')
   echo "$content" > "$file"

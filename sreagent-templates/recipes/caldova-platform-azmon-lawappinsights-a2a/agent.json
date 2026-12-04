@@ -1,11 +1,12 @@
 {
   "_recipe": "caldova-platform-azmon-lawappinsights-a2a",
   "_scenario": "caldova-platform-azmon-lawappinsights-a2a",
-  "_description": "Caldova Pharmacy shared-platform SRE Agent with Azure observability, one-level A2A delegation, and optional Microsoft Entra Agent ID plus Agent 365 user provisioning.",
+  "_description": "Caldova Pharmacy shared-platform SRE Agent with Azure observability, ServiceNow incident response, one-level A2A delegation, and optional Microsoft Entra Agent ID plus Agent 365 user provisioning.",
   "_prerequisites": [
     "Caldova platform resource group",
     "Application Insights component",
-    "Log Analytics workspace"
+    "Log Analytics workspace",
+    "ServiceNow instance with API access"
   ],
   "_prompts": {
     "agentName": {
@@ -39,6 +40,39 @@
     "appInsightsAppId": {
       "ask": "Platform Application Insights Application ID",
       "required": true
+    },
+    "enableServiceNow": {
+      "ask": "Configure ServiceNow incident intake",
+      "default": "false",
+      "options": [
+        "true",
+        "false"
+      ]
+    },
+    "snowInstance": {
+      "ask": "ServiceNow instance URL (for example, https://dev123456.service-now.com)",
+      "required": true,
+      "when": {
+        "key": "enableServiceNow",
+        "equals": "true"
+      }
+    },
+    "snowUser": {
+      "ask": "ServiceNow API username",
+      "required": true,
+      "when": {
+        "key": "enableServiceNow",
+        "equals": "true"
+      }
+    },
+    "snowPassword": {
+      "ask": "ServiceNow password",
+      "required": true,
+      "secret": true,
+      "when": {
+        "key": "enableServiceNow",
+        "equals": "true"
+      }
     },
     "enableAgent365Identity": {
       "ask": "Create a Microsoft Entra Agent ID and Agent 365 user",

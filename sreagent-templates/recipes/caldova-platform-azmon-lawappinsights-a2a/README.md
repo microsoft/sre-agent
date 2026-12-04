@@ -1,11 +1,11 @@
 # caldova-platform-azmon-lawappinsights-a2a
 
-Shared-platform SRE Agent for Caldova Pharmacy. It observes the portal and gateway, then can delegate one task to either application-team agent and synthesize the returned result.
+Shared-platform SRE Agent for Caldova Pharmacy. It observes the portal and gateway, can optionally handle ServiceNow P1/P2 incidents, and can delegate one task to either application-team agent before synthesizing the returned result.
 
 ## Create
 
 ```bash
-./bin/new-agent.sh --recipe caldova-platform-azmon-lawappinsights-a2a --non-interactive \
+./bin/new-agent.sh --recipe caldova-platform-azmon-lawappinsights-a2a \
   --subscription <subscription-id> \
   --set lawId=<platform-law-resource-id> \
   --set appInsightsId=<platform-app-insights-resource-id> \
@@ -38,6 +38,6 @@ Deploy all three Caldova agents before applying extras so the target agent cards
 
 ## Optional ServiceNow incident intake
 
-After deployment, the Caldova lab's [`configure-servicenow.sh`](../../../labs/caldova-pharmacy-a2a/scripts/configure-servicenow.sh) helper can configure this agent as a ServiceNow incident platform and install a P1/P2 Review-mode response plan routed to `servicenow-incident-responder`. It reads credentials from the environment or a hidden password prompt and does not store them in the recipe.
+ServiceNow is off by default. Set `enableServiceNow=true`; the recipe then prompts for the ServiceNow instance, API username, and hidden password. Its `automations/incident-platforms/servicenow.yaml` configures the connection, and `automations/incident-filters/caldova-servicenow-p1p2.yaml` installs the P1/P2 Review-mode response plan routed to `servicenow-incident-responder` when recipe extras are applied. When disabled, the generated extras contain no ServiceNow incident platform, response plan, or responder.
 
 The custom responder owns the lifecycle prompt and has the ServiceNow acknowledgement, discussion-entry, update, mitigation, and resolution tools plus Azure read/write and remote-agent coordination tools. It posts factual work notes after meaningful status changes and resolves only after verified mitigation.

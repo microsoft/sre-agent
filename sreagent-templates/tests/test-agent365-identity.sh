@@ -58,6 +58,49 @@ jq -e '
   --output "${TMP_DIR}/bash-disabled-assembled" >/dev/null
 jq -e '.parameters.enableAgent365Identity.value == false' \
   "${TMP_DIR}/bash-disabled-assembled.parameters.json" >/dev/null
+jq -e '
+  (.incidentPlatforms | length) == 0
+  and (.incidentFilters | length) == 0
+  and (.subagents | length) == 0
+' "${TMP_DIR}/bash-disabled-assembled.extras.json" >/dev/null
+jq -e '
+  .subagents == 0
+  and ."incident-filters" == 0
+  and ."incident-platforms" == 0
+' "${TMP_DIR}/bash-disabled/expected-config.json" >/dev/null
+
+"${ROOT}/bin/new-agent.sh" "${COMMON_ARGS[@]}" \
+  --set enableAgent365Identity=false \
+  --set enableServiceNow=true \
+  --set snowInstance=https://example.service-now.com \
+  --set snowUser=test-user \
+  --set snowPassword=test-password \
+  --output "${TMP_DIR}/bash-servicenow" >/dev/null
+
+"${ROOT}/bicep/assemble-agent.sh" "${TMP_DIR}/bash-servicenow" \
+  --output "${TMP_DIR}/bash-servicenow-assembled" >/dev/null
+jq -e '
+  (.incidentPlatforms | length) == 1
+  and .incidentPlatforms[0].spec.platformType == "ServiceNow"
+  and (.incidentFilters | length) == 1
+  and .incidentFilters[0].spec.handlingAgent == "servicenow-incident-responder"
+  and (.subagents | length) == 1
+  and (.subagents[0].spec.tools | contains(["AcknowledgeIncident","PostDiscussionEntry","UpdateIncident","MitigateIncident","ResolveIncident","RemoteAgent"]))
+' "${TMP_DIR}/bash-servicenow-assembled.extras.json" >/dev/null
+jq -e '
+  .subagents == 1
+  and ."incident-filters" == 1
+  and ."incident-platforms" == 1
+' "${TMP_DIR}/bash-servicenow/expected-config.json" >/dev/null
+
+if "${ROOT}/bin/new-agent.sh" "${COMMON_ARGS[@]}" \
+  --set enableAgent365Identity=false \
+  --set enableServiceNow=true \
+  --output "${TMP_DIR}/bash-servicenow-missing" >"${TMP_DIR}/snow-missing.out" 2>"${TMP_DIR}/snow-missing.err"; then
+  echo "Expected enabled ServiceNow generation with missing credentials to fail" >&2
+  exit 1
+fi
+grep -q 'snowInstance is required' "${TMP_DIR}/snow-missing.err"
 
 "${ROOT}/bicep/assemble-agent.sh" "${TMP_DIR}/bash-enabled" \
   --output "${TMP_DIR}/bash-enabled-assembled" >/dev/null
@@ -91,10 +134,36 @@ pwsh -NoProfile -File "${ROOT}/bin/ps/New-Agent.ps1" \
   -Subscription test-subscription \
   -NonInteractive \
   -NoTelemetry \
-  -Set 'lawId=/subscriptions/test-subscription/resourceGroups/platform/providers/Microsoft.OperationalInsights/workspaces/platform-law,appInsightsId=/subscriptions/test-subscription/resourceGroups/platform/providers/Microsoft.Insights/components/platform-ai,appInsightsAppId=platform-ai-app-id,enableAgent365Identity=false' \
+  -Set 'lawId=/subscriptions/test-subscription/resourceGroups/platform/providers/Microsoft.OperationalInsights/workspaces/platform-law,appInsightsId=/subscriptions/test-subscription/resourceGroups/platform/providers/Microsoft.Insights/components/platform-ai,appInsightsAppId=platform-ai-app-id,enableAgent365Identity=false,enableServiceNow=false' \
   -Output "${TMP_DIR}/ps-disabled" >/dev/null
 
 jq -e '.agent365.enabled == false' "${TMP_DIR}/ps-disabled/agent.json" >/dev/null
+
+pwsh -NoProfile -File "${ROOT}/bin/ps/New-Agent.ps1" \
+  -Recipe caldova-platform-azmon-lawappinsights-a2a \
+  -Subscription test-subscription \
+  -NonInteractive \
+  -NoTelemetry \
+  -Set 'lawId=/subscriptions/test-subscription/resourceGroups/platform/providers/Microsoft.OperationalInsights/workspaces/platform-law,appInsightsId=/subscriptions/test-subscription/resourceGroups/platform/providers/Microsoft.Insights/components/platform-ai,appInsightsAppId=platform-ai-app-id,enableAgent365Identity=false,enableServiceNow=true,snowInstance=https://example.service-now.com,snowUser=test-user,snowPassword=test-password' \
+  -Output "${TMP_DIR}/ps-servicenow" >/dev/null
+
+pwsh -NoProfile -File "${ROOT}/bicep/Assemble-Agent.ps1" \
+  -ConfigDir "${TMP_DIR}/ps-disabled" \
+  -Output "${TMP_DIR}/ps-disabled-assembled" >/dev/null
+jq -e '
+  (.incidentPlatforms | length) == 0
+  and (.incidentFilters | length) == 0
+  and (.subagents | length) == 0
+' "${TMP_DIR}/ps-disabled-assembled.extras.json" >/dev/null
+
+pwsh -NoProfile -File "${ROOT}/bicep/Assemble-Agent.ps1" \
+  -ConfigDir "${TMP_DIR}/ps-servicenow" \
+  -Output "${TMP_DIR}/ps-servicenow-assembled" >/dev/null
+jq -e '
+  (.incidentPlatforms | length) == 1
+  and (.incidentFilters | length) == 1
+  and (.subagents | length) == 1
+' "${TMP_DIR}/ps-servicenow-assembled.extras.json" >/dev/null
 
 pwsh -NoProfile -File "${ROOT}/bicep/Assemble-Agent.ps1" \
   -ConfigDir "${TMP_DIR}/bash-enabled" \
