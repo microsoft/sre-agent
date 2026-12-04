@@ -40,4 +40,4 @@ Deploy all three Caldova agents before applying extras so the target agent cards
 
 After deployment, the Caldova lab's [`configure-servicenow.sh`](../../../labs/caldova-pharmacy-a2a/scripts/configure-servicenow.sh) helper can configure this agent as a ServiceNow incident platform and install a P1/P2 Review-mode response plan. It reads credentials from the environment or a hidden password prompt and does not store them in the recipe.
 
-This recipe contains no skills, knowledge documents, or diagnostic instructions.
+This recipe includes one short `servicenow-incident-lifecycle` skill for incident comments, status updates, and resolution after verified mitigation. It contains no diagnostic playbooks or knowledge documents.

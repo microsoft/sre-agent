@@ -12,8 +12,13 @@ for recipe in caldova-platform-azmon-lawappinsights-a2a caldova-orders-azmon-law
     [[ -f "${recipe_dir}/${required}" ]] || { echo "Missing ${recipe}/${required}" >&2; exit 1; }
   done
   jq -e '.toggles.enableA2A == true' "${recipe_dir}/agent.json" >/dev/null
-  jq -e '.skills == 0 and .subagents == 0 and ."common-prompts" == 0' "${recipe_dir}/expected-config.json" >/dev/null
-  [[ ! -d "${recipe_dir}/config/skills" ]] || { echo "${recipe} must not include diagnostic skills" >&2; exit 1; }
+  if [[ "$recipe" == "caldova-platform-azmon-lawappinsights-a2a" ]]; then
+    jq -e '.skills == 1 and .subagents == 0 and ."common-prompts" == 0' "${recipe_dir}/expected-config.json" >/dev/null
+    grep -F 'servicenow-incident-lifecycle' "${recipe_dir}/config/skills/servicenow-incident-lifecycle.yaml" >/dev/null
+  else
+    jq -e '.skills == 0 and .subagents == 0 and ."common-prompts" == 0' "${recipe_dir}/expected-config.json" >/dev/null
+    [[ ! -d "${recipe_dir}/config/skills" ]] || { echo "${recipe} must not include diagnostic skills" >&2; exit 1; }
+  fi
 done
 
 jq -e '
