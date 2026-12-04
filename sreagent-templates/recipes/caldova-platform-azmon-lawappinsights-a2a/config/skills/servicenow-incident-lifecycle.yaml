@@ -1,7 +1,0 @@
-metadata:
-  name: servicenow-incident-lifecycle
-  description: Diagnose, determine RCA, mitigate, and regularly update ServiceNow incidents until resolution.
-  spec:
-    tools: []
-skillContent: skills/servicenow-incident-lifecycle.md
-additionalFiles: []

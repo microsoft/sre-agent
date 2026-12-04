@@ -113,7 +113,7 @@ jq -n \
           incidentPlatform: "ServiceNow",
           isEnabled: true,
           priorities: ["1", "2"],
-          handlingAgent: "meta_agent",
+          handlingAgent: "servicenow-incident-responder",
           agentMode: "Review",
           maxAutomatedInvestigationAttempts: 3,
           mergeEnabled: true,
@@ -172,9 +172,9 @@ jq -e '
   .properties.incidentPlatform == "ServiceNow"
   and .properties.isEnabled == true
   and .properties.priorities == ["1", "2"]
-  and .properties.handlingAgent == "meta_agent"
+  and .properties.handlingAgent == "servicenow-incident-responder"
   and .properties.agentMode == "Review"
 ' "$DP_RESPONSE_FILE" >/dev/null
 
 echo "ServiceNow is configured on ${AGENT_NAME}."
-echo "Response plan caldova-servicenow-p1p2 is enabled for priorities 1 and 2 in Review mode."
+echo "Response plan caldova-servicenow-p1p2 routes priorities 1 and 2 to servicenow-incident-responder in Review mode."

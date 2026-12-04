@@ -1,8 +1,8 @@
 {
   "agent": true,
   "connectors": 3,
-  "skills": 1,
-  "subagents": 0,
+  "skills": 0,
+  "subagents": 1,
   "hooks": 0,
   "common-prompts": 0,
   "repos": [],

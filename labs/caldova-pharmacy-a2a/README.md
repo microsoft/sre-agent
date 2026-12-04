@@ -62,9 +62,9 @@ export SNOW_USER='<api-user>'
 ./scripts/configure-servicenow.sh <subscription-id>
 ```
 
-The helper prompts for the password without echoing it. For non-interactive automation, set `SNOW_PASSWORD` in the process environment and unset it immediately afterward. The helper verifies the ServiceNow Table API, configures `caldova-platform-sre` as a ServiceNow incident platform, and installs the `caldova-servicenow-p1p2` response plan for priorities 1 and 2 in Review mode.
+The helper prompts for the password without echoing it. For non-interactive automation, set `SNOW_PASSWORD` in the process environment and unset it immediately afterward. The helper verifies the ServiceNow Table API, configures `caldova-platform-sre` as a ServiceNow incident platform, and installs the `caldova-servicenow-p1p2` response plan for priorities 1 and 2 in Review mode, routed to `servicenow-incident-responder`.
 
-The Platform agent recipe includes one short lifecycle skill directing it to acknowledge the ServiceNow incident, post comments at meaningful status changes while coordinating with the application-team agents, and resolve the incident after mitigation is verified.
+The Platform agent recipe includes a custom ServiceNow incident responder with the lifecycle prompt and tools to acknowledge, add work notes, coordinate with the application-team agents, mitigate after approval, verify recovery, and resolve the incident.
 
 An agent supports one incident platform at a time, so this replaces any existing incident-platform configuration on `caldova-platform-sre`. Use a dedicated least-privilege ServiceNow API account for a persistent environment rather than an administrator account.
 
