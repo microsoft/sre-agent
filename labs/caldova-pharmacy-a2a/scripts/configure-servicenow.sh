@@ -65,11 +65,13 @@ APPLY_EXTRAS="${REPO_ROOT}/sreagent-templates/bicep/apply-extras.sh"
 
 AUTH_FILE=$(mktemp)
 EXTRAS_FILE=$(mktemp)
+DP_AUTH_FILE=$(mktemp)
+DP_RESPONSE_FILE=$(mktemp)
 cleanup() {
-  rm -f "$AUTH_FILE" "$EXTRAS_FILE"
+  rm -f "$AUTH_FILE" "$EXTRAS_FILE" "$DP_AUTH_FILE" "$DP_RESPONSE_FILE"
 }
 trap cleanup EXIT
-chmod 600 "$AUTH_FILE" "$EXTRAS_FILE"
+chmod 600 "$AUTH_FILE" "$EXTRAS_FILE" "$DP_AUTH_FILE" "$DP_RESPONSE_FILE"
 
 escape_curl_config() {
   local value="$1"
@@ -111,9 +113,8 @@ jq -n \
           incidentPlatform: "ServiceNow",
           isEnabled: true,
           priorities: ["1", "2"],
-          handlingAgent: "default",
+          handlingAgent: "meta_agent",
           agentMode: "Review",
-          deepInvestigationEnabled: false,
           maxAutomatedInvestigationAttempts: 3,
           mergeEnabled: true,
           mergeWindowHours: 1
@@ -153,6 +154,27 @@ echo "$AGENT_JSON" | jq -e \
   --arg instance "$SNOW_INSTANCE" \
   '.properties.incidentManagementConfiguration.type == "ServiceNow"
     and .properties.incidentManagementConfiguration.connectionUrl == $instance' >/dev/null
+
+AGENT_ENDPOINT=$(echo "$AGENT_JSON" | jq -r '.properties.agentEndpoint // empty')
+[[ -n "$AGENT_ENDPOINT" ]] || { echo "Agent endpoint was not returned by ARM" >&2; exit 1; }
+DP_TOKEN=$(az account get-access-token --resource https://azuresre.dev --query accessToken --output tsv)
+printf 'header = "Authorization: Bearer %s"\n' "$DP_TOKEN" > "$DP_AUTH_FILE"
+DP_STATUS=$(curl --silent --show-error \
+  --config "$DP_AUTH_FILE" \
+  --output "$DP_RESPONSE_FILE" \
+  --write-out '%{http_code}' \
+  "${AGENT_ENDPOINT}/api/v2/extendedAgent/incidentFilters/caldova-servicenow-p1p2")
+[[ "$DP_STATUS" == "200" ]] || {
+  echo "Response-plan verification failed with HTTP ${DP_STATUS}" >&2
+  exit 1
+}
+jq -e '
+  .properties.incidentPlatform == "ServiceNow"
+  and .properties.isEnabled == true
+  and .properties.priorities == ["1", "2"]
+  and .properties.handlingAgent == "meta_agent"
+  and .properties.agentMode == "Review"
+' "$DP_RESPONSE_FILE" >/dev/null
 
 echo "ServiceNow is configured on ${AGENT_NAME}."
 echo "Response plan caldova-servicenow-p1p2 is enabled for priorities 1 and 2 in Review mode."
