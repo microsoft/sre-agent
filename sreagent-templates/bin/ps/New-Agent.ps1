@@ -70,6 +70,22 @@ if (-not (Test-Prerequisites -IncludePython)) { exit 1 }
 if ($NoTelemetry) { $script:NoTelemetry = $true }
 . (Join-Path $ScriptDir "Invoke-Jq.ps1")
 
+function ConvertTo-BooleanLiteral {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Key,
+
+        [AllowEmptyString()]
+        [string]$Value
+    )
+
+    switch ($Value.Trim().ToLowerInvariant()) {
+        { $_ -in @('true', '1', 'yes', 'y', 'on') } { return 'true' }
+        { $_ -in @('false', '0', 'no', 'n', 'off', '') } { return 'false' }
+        default { throw "$Key must be a boolean value (true/false, yes/no, on/off, or 1/0), got '$Value'." }
+    }
+}
+
 # ─────────────────────────── Parse -Set into hashtable ───────────────────────────
 
 $Presets = @{}
@@ -214,6 +230,15 @@ foreach ($key in $PromptKeys) {
     $isSecret = if ($promptDef.PSObject.Properties['secret'] -and $promptDef.secret -eq $true) { $true } else { $false }
     if ($key -eq 'location') { $options = $RegionOptions -join ', ' }
 
+    if ($promptDef.PSObject.Properties['when']) {
+        $whenKey = "$($promptDef.when.key)"
+        $whenEquals = "$($promptDef.when.equals)"
+        if (-not $Values.ContainsKey($whenKey) -or "$($Values[$whenKey])" -ne $whenEquals) {
+            $Values[$key] = ""
+            continue
+        }
+    }
+
     # Use preset value if provided
     if ($Presets.ContainsKey($key)) {
         if ($key -eq 'location' -and $RegionOptions -notcontains $Presets[$key]) {
@@ -317,9 +342,17 @@ foreach ($file in $templateFiles) {
         $k = $kvp.Key
         $v = $kvp.Value
 
-        # Handle {{key:bool}} — converts non-empty to true, empty to false
-        $boolVal = if ([string]::IsNullOrEmpty($v)) { "false" } else { "true" }
-        $content = $content -replace [regex]::Escape("`"{{${k}:bool}}`""), $boolVal
+        $boolPlaceholder = "`"{{${k}:bool}}`""
+        if ($content.Contains($boolPlaceholder)) {
+            $boolVal = ConvertTo-BooleanLiteral -Key $k -Value $v
+            $content = $content -replace [regex]::Escape($boolPlaceholder), $boolVal
+        }
+        $countPlaceholder = "`"{{${k}:count}}`""
+        if ($content.Contains($countPlaceholder)) {
+            $boolVal = ConvertTo-BooleanLiteral -Key $k -Value $v
+            $countVal = if ($boolVal -eq 'true') { '1' } else { '0' }
+            $content = $content -replace [regex]::Escape($countPlaceholder), $countVal
+        }
 
         # Handle {{key}} for comma-separated list → JSON array (e.g. targetRGs)
         if ($k -eq "targetRGs" -and $v -match ",") {
@@ -334,6 +367,8 @@ foreach ($file in $templateFiles) {
 
     # Replace any remaining {{...:bool}} placeholders with false
     $content = $content -replace '"{{[^}]*:bool}}"', ' false'
+    # Replace any remaining {{...:count}} placeholders with zero
+    $content = $content -replace '"{{[^}]*:count}}"', ' 0'
     # Replace any remaining {{...}} placeholders with empty string
     $content = $content -replace '{{[^}]*}}', ''
 

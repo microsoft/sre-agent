@@ -1,0 +1,21 @@
+enabled: "{{enableServiceNow:bool}}"
+metadata:
+  name: servicenow-incident-responder
+spec:
+  instructions: subagents/servicenow-incident-responder.instructions.md
+  handoffDescription: Handles ServiceNow incidents from acknowledgement through verified resolution.
+  tools:
+  - SearchMemory
+  - RunAzCliReadCommands
+  - RunAzCliWriteCommands
+  - RemoteAgent
+  - GetIncidentDetails
+  - GetServiceNowIncidentJournal
+  - AcknowledgeIncident
+  - PostDiscussionEntry
+  - UpdateIncident
+  - MitigateIncident
+  - ResolveIncident
+  agentType: Autonomous
+  temperature: 0.2
+  handoffs: []

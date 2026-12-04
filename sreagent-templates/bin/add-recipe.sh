@@ -7,6 +7,7 @@
 #
 # Key behaviour:
 #   - Does NOT overwrite agent.json identity/access/model — only merges toggles
+#     and optional Agent 365 identity provisioning settings
 #   - Does NOT duplicate connectors — skips if connector name already exists
 #   - Does NOT re-ask for values the agent already has — auto-extracts from
 #     existing connectors.json, config/repos/*.yaml, and connectors.secrets.env
@@ -39,7 +40,7 @@ Options:
 What it does:
   1. Auto-detects values already in the agent (DT tenant, LAW ID, GitHub repo, etc.)
   2. Copies NEW config files (skills, subagents, http-triggers, hooks) — skips existing
-  3. Merges only new toggles into agent.json (preserves identity/access/model)
+  3. Merges new toggles and optional Agent 365 settings into agent.json
   4. Appends only new connectors to connectors.json (skips duplicates by name)
   5. Only prompts for values the recipe needs that the agent doesn't already have
 
@@ -55,6 +56,21 @@ VALUES_FILE=$(mktemp /tmp/values-add.XXXXXX)
 _set() { echo "${2}=${3}" >> "$1"; }
 _get() { grep "^${2}=" "$1" 2>/dev/null | tail -1 | cut -d= -f2- || true; }
 _has() { grep -q "^${1}=" "$2" 2>/dev/null; }
+
+_bool_literal() {
+  local key="$1"
+  local value
+  value=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+  case "$value" in
+    true|1|yes|y|on) echo "true" ;;
+    false|0|no|n|off|"") echo "false" ;;
+    *)
+      echo "Error: ${key} must be a boolean value (true/false, yes/no, on/off, or 1/0), got '${2}'" >&2
+      return 1
+      ;;
+  esac
+}
+
 trap 'rm -f "$PRESET_FILE" "$VALUES_FILE" 2>/dev/null' EXIT
 
 while [[ $# -gt 0 ]]; do
@@ -250,6 +266,15 @@ else
   echo "  no toggles to merge"
 fi
 
+# Copy optional Agent 365 provisioning settings from the recipe.
+RECIPE_AGENT365=$(jq -c '.agent365 // empty' "${RECIPE_DIR}/agent.json")
+if [[ -n "$RECIPE_AGENT365" ]]; then
+  jq --argjson agent365 "$RECIPE_AGENT365" '.agent365 = $agent365' \
+    "${AGENT_DIR}/agent.json" > "${AGENT_DIR}/agent.json.tmp"
+  mv "${AGENT_DIR}/agent.json.tmp" "${AGENT_DIR}/agent.json"
+  echo "  merged Agent 365 identity settings"
+fi
+
 # ─────────────────────────── Append connectors ───────────────────────────
 if [[ -f "${RECIPE_DIR}/connectors.json" ]]; then
   echo
@@ -300,7 +325,10 @@ if [[ -s "$VALUES_FILE" ]]; then
     changed=false
     while IFS="=" read -r key val || [[ -n "$key" ]]; do
       if echo "$content" | grep -q "{{${key}}}\|{{${key}:bool}}"; then
-        content=$(echo "$content" | sed "s|\"{{${key}:bool}}\"|$(if [[ -n "$val" ]]; then echo "true"; else echo "false"; fi)|g")
+        if echo "$content" | grep -q "{{${key}:bool}}"; then
+          bool_val=$(_bool_literal "$key" "$val") || exit 1
+          content=$(echo "$content" | sed "s|\"{{${key}:bool}}\"|${bool_val}|g")
+        fi
         content=$(echo "$content" | sed "s|{{${key}}}|${val}|g")
         changed=true
       fi

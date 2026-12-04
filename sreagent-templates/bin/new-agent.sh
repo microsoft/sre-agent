@@ -158,7 +158,14 @@ for key in $PROMPT_KEYS; do
   options=$(echo "$PROMPTS" | jq -r --arg k "$key" '.[$k].options // [] | join(", ")')
   required=$(echo "$PROMPTS" | jq -r --arg k "$key" '.[$k].required // false')
   is_secret=$(echo "$PROMPTS" | jq -r --arg k "$key" '.[$k].secret // false')
+  when_key=$(echo "$PROMPTS" | jq -r --arg k "$key" '.[$k].when.key // ""')
+  when_equals=$(echo "$PROMPTS" | jq -r --arg k "$key" '.[$k].when.equals // ""')
   [[ "$key" == "location" ]] && options=$(paste -s -d, - <<<"$REGION_OPTIONS")
+
+  if [[ -n "$when_key" && "$(_get "$VALUES_FILE" "$when_key")" != "$when_equals" ]]; then
+    _set "$VALUES_FILE" "$key" ""
+    continue
+  fi
 
   # Use preset value if provided
   if _has "$key" "$PRESET_FILE"; then
@@ -247,6 +254,21 @@ _map_value() {
     *) echo "$v" ;;
   esac
 }
+
+_bool_literal() {
+  local key="$1"
+  local value
+  value=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+  case "$value" in
+    true|1|yes|y|on) echo "true" ;;
+    false|0|no|n|off|"") echo "false" ;;
+    *)
+      echo "Error: ${key} must be a boolean value (true/false, yes/no, on/off, or 1/0), got '${2}'" >&2
+      return 1
+      ;;
+  esac
+}
+
 # Apply mappings to collected values
 MAPPED_FILE=$(mktemp /tmp/mapped.XXXXXX)
 while IFS="=" read -r key val || [[ -n "$key" ]]; do
@@ -258,8 +280,15 @@ mv "$MAPPED_FILE" "$VALUES_FILE"
 for file in $(find "$OUTPUT" -type f \( -name '*.json' -o -name '*.yaml' \)); do
   content=$(cat "$file")
   while IFS="=" read -r key val || [[ -n "$key" ]]; do
-    # Handle {{key:bool}} — converts non-empty to true, empty to false
-    content=$(echo "$content" | sed "s|\"{{${key}:bool}}\"|$(if [[ -n "$val" ]]; then echo "true"; else echo "false"; fi)|g")
+    if echo "$content" | grep -q "{{${key}:bool}}"; then
+      bool_val=$(_bool_literal "$key" "$val") || exit 1
+      content=$(echo "$content" | sed "s|\"{{${key}:bool}}\"|${bool_val}|g")
+    fi
+    if echo "$content" | grep -q "{{${key}:count}}"; then
+      bool_val=$(_bool_literal "$key" "$val") || exit 1
+      [[ "$bool_val" == "true" ]] && count_val=1 || count_val=0
+      content=$(echo "$content" | sed "s|\"{{${key}:count}}\"|${count_val}|g")
+    fi
     # Handle {{key}} that's a comma-separated list → JSON array
     if [[ "$key" == "targetRGs" && "$val" == *,* ]]; then
       json_array=$(echo "$val" | tr ',' '\n' | sed 's/^ */"/;s/ *$/"/;' | paste -s -d, - | sed 's/^/[/;s/$/]/')
@@ -270,6 +299,8 @@ for file in $(find "$OUTPUT" -type f \( -name '*.json' -o -name '*.yaml' \)); do
   done < "$VALUES_FILE"
   # Replace any remaining {{...:bool}} placeholders with false (optional params not set)
   content=$(echo "$content" | sed 's|"{{[^}]*:bool}}"| false|g')
+  # Replace any remaining {{...:count}} placeholders with zero
+  content=$(echo "$content" | sed 's|"{{[^}]*:count}}"| 0|g')
   # Replace any remaining {{...}} placeholders with empty string
   content=$(echo "$content" | sed 's|{{[^}]*}}||g')
   echo "$content" > "$file"

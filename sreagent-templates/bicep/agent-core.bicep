@@ -18,6 +18,30 @@ param defaultModelProvider string = 'MicrosoftFoundry'
 param defaultModelName string = 'Automatic'
 param tags object = {}
 
+@description('Optional. Enable agent-to-agent communication for incoming or outgoing A2A connections.')
+param enableA2A bool = false
+
+@description('Optional. Provision a Microsoft Entra Agent ID and its Agent 365 user for native Teams integration. Enabling this sends supported conversation data to Microsoft Agent 365; review the Agent 365 data-handling documentation before use.')
+param enableAgent365Identity bool = false
+
+@description('Conditional. Agent ID name. Defaults to <agentName>-agent-identity when Agent 365 identity provisioning is enabled.')
+param agentIdentityName string = ''
+
+@description('Conditional. Object ID of the user, Microsoft 365 group, or dynamic-membership group sponsoring the Agent ID. Required when enableAgent365Identity=true.')
+param agentIdentitySponsorObjectId string = ''
+
+@description('Conditional. Microsoft Entra tenant ID. Defaults to the deployment tenant when Agent 365 identity provisioning is enabled.')
+param agentIdentityTenantId string = ''
+
+@description('Conditional. User name portion of the Agent 365 user principal name. Defaults to <agentName>-a365.')
+param agentUserName string = ''
+
+@description('Conditional. Domain portion of the Agent 365 user principal name. Required when enableAgent365Identity=true.')
+param agentUserDomain string = ''
+
+@description('Conditional. Agent 365 user display name. Defaults to the agent name; the service appends (SRE Agent).')
+param agentUserDisplayName string = ''
+
 @description('Optional. Resource ID of an existing User-Assigned Managed Identity. If provided, skips creating a new one.')
 param existingManagedIdentityId string = ''
 
@@ -96,6 +120,11 @@ resource existingIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024
 
 var effectiveIdentityId = empty(existingManagedIdentityId) ? identity.id : existingManagedIdentityId
 var effectivePrincipalId = empty(existingManagedIdentityId) ? identity.properties.principalId : existingIdentity.properties.principalId
+var effectiveAgentIdentityName = empty(agentIdentityName) ? '${agentName}-agent-identity' : agentIdentityName
+var effectiveAgentIdentityTenantId = empty(agentIdentityTenantId) ? tenant().tenantId : agentIdentityTenantId
+var effectiveAgentUserName = empty(agentUserName) ? '${agentName}-a365' : agentUserName
+var effectiveAgentUserDisplayName = empty(agentUserDisplayName) ? agentName : agentUserDisplayName
+var managedResourceIds = [for rg in targetResourceGroups: subscriptionResourceId('Microsoft.Resources/resourceGroups', rg)]
 
 // ── RBAC on target resource groups ──
 
@@ -122,19 +151,36 @@ resource monitoringReader 'Microsoft.Authorization/roleAssignments@2022-04-01' =
 // ── SRE Agent ──
 
 #disable-next-line BCP081
-resource sreAgent 'Microsoft.App/agents@2025-05-01-preview' = {
+resource sreAgent 'Microsoft.App/agents@2026-11-01-preview' = {
   name: agentName
   location: location
   identity: {
     type: 'SystemAssigned, UserAssigned'
     userAssignedIdentities: { '${effectiveIdentityId}': {} }
   }
-  properties: {
-    knowledgeGraphConfiguration: {
+  properties: union(
+    enableAgent365Identity ? {
+        agentIdentities: [
+          {
+            name: effectiveAgentIdentityName
+            sponsorIds: [
+              agentIdentitySponsorObjectId
+            ]
+            tenantId: effectiveAgentIdentityTenantId
+            agentUser: {
+              userPrincipalName: '${effectiveAgentUserName}@${agentUserDomain}'
+              mailNickname: effectiveAgentUserName
+              displayName: effectiveAgentUserDisplayName
+            }
+          }
+        ]
+      } : {},
+    {
+      knowledgeGraphConfiguration: {
       identity: effectiveIdentityId
       // Tells the agent which RGs are "in scope" — what shows up under
       // "Connected resources" in the portal. Must be full ARM RG IDs.
-      managedResources: [for rg in targetResourceGroups: subscriptionResourceId('Microsoft.Resources/resourceGroups', rg)]
+      managedResources: managedResourceIds
     }
     actionConfiguration: {
       accessLevel: accessLevel
@@ -158,23 +204,24 @@ resource sreAgent 'Microsoft.App/agents@2025-05-01-preview' = {
       EnableWorkspaceTools: true
       EnableHttpTriggers: true
       EnableV2AgentLoop: true
+      EnableA2A: enableA2A
     }
     vnetConfiguration: !empty(vnetSubnetId) ? {
       subnetResourceId: vnetSubnetId
     } : null
-    sandboxConfiguration: egressMode != 'Unrestricted' ? {
-      egress: {
-        mode: egressMode
-        allowedHosts: allowedHosts
-        allowedRegistries: allowedRegistries
-        allowedCodeRepositories: allowedCodeRepositories
-        allowHttpMcpServerNetworkAccess: allowHttpMcpServerNetworkAccess
-        vnetConfiguration: egressMode == 'AzureVNet' ? {
-          usePrivateDnsResolution: usePrivateDnsResolution
-        } : null
-      }
-    } : null
-  }
+      sandboxConfiguration: egressMode != 'Unrestricted' ? {
+        egress: {
+          mode: egressMode
+          allowedHosts: allowedHosts
+          allowedRegistries: allowedRegistries
+          allowedCodeRepositories: allowedCodeRepositories
+          allowHttpMcpServerNetworkAccess: allowHttpMcpServerNetworkAccess
+          vnetConfiguration: egressMode == 'AzureVNet' ? {
+            usePrivateDnsResolution: usePrivateDnsResolution
+          } : null
+        }
+      } : null
+    })
   dependsOn: [ targetRbac, monitoringReader ]
 }
 

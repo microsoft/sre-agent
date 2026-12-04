@@ -1,0 +1,43 @@
+# caldova-platform-azmon-lawappinsights-a2a
+
+Shared-platform SRE Agent for Caldova Pharmacy. It observes the portal and gateway, can optionally handle ServiceNow P1/P2 incidents, and can delegate one task to either application-team agent before synthesizing the returned result.
+
+## Create
+
+```bash
+./bin/new-agent.sh --recipe caldova-platform-azmon-lawappinsights-a2a \
+  --subscription <subscription-id> \
+  --set lawId=<platform-law-resource-id> \
+  --set appInsightsId=<platform-app-insights-resource-id> \
+  --set appInsightsAppId=<platform-app-insights-app-id> \
+  -o caldova-platform-sre/
+```
+
+## Optional Agent ID and Agent 365 user
+
+Agent 365 identity provisioning is a preview feature and is **off by default**. To create the Microsoft Entra Agent ID and its associated Agent 365 user during deployment, add:
+
+```bash
+  --set enableAgent365Identity=true \
+  --set agentIdentitySponsorObjectId=<sponsor-object-id> \
+  --set agentUserDomain=<verified-tenant-domain>
+```
+
+You can also override `agentIdentityName`, `agentIdentityTenantId`, `agentUserName`, and `agentUserDisplayName`; otherwise the recipe uses portable defaults and the deployment tenant. Keep `enableAgent365Identity=false` (or omit it) to deploy neither resource. Turning the setting off later does not delete an identity or user that was already provisioned.
+
+The Agent 365 user needs an eligible Microsoft 365 license before it can participate in Teams chat. Agent 365 observability can receive chat prompts, responses, and tool content, and there is no per-agent data opt-out after integration is enabled. Review the [Agent ID setup](https://sre.azure.com/docs/tutorials/agent-config/setup-entra-agent-id) and [Teams integration](https://sre.azure.com/docs/tutorials/connectors/setup-teams-integration) guidance before enabling it.
+
+Before enabling this option, complete Agent ID setup in the SRE Agent portal for the target tenant so the signed-in deployer has a current Agent User Creator credential. Without it, Azure can return `MosTitleAccessCredentialRequired` or `AgentUserCreatorCredentialRequired`. The tenant's Agent User quota also applies.
+
+Deploy all three Caldova agents before applying extras so the target agent cards and managed identities are available.
+
+```bash
+./bin/deploy.sh caldova-platform-sre/
+./bicep/apply-extras.sh <subscription-id> caldova-agents-rg caldova-platform-sre caldova-platform-sre/
+```
+
+## Optional ServiceNow incident intake
+
+ServiceNow is off by default. Set `enableServiceNow=true`; the recipe then prompts for the ServiceNow instance, API username, and hidden password. Its `automations/incident-platforms/servicenow.yaml` configures the connection, and `automations/incident-filters/caldova-servicenow-p1p2.yaml` installs the P1/P2 Review-mode response plan routed to `servicenow-incident-responder` when recipe extras are applied. When disabled, the generated extras contain no ServiceNow incident platform, response plan, or responder.
+
+The custom responder owns the lifecycle prompt and has the ServiceNow acknowledgement, discussion-entry, update, mitigation, and resolution tools plus Azure read/write and remote-agent coordination tools. It posts factual work notes after meaningful status changes and resolves only after verified mitigation.
