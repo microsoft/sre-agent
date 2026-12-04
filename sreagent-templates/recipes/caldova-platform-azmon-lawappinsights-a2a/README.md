@@ -27,6 +27,8 @@ You can also override `agentIdentityName`, `agentIdentityTenantId`, `agentUserNa
 
 The Agent 365 user needs an eligible Microsoft 365 license before it can participate in Teams chat. Agent 365 observability can receive chat prompts, responses, and tool content, and there is no per-agent data opt-out after integration is enabled. Review the [Agent ID setup](https://sre.azure.com/docs/tutorials/agent-config/setup-entra-agent-id) and [Teams integration](https://sre.azure.com/docs/tutorials/connectors/setup-teams-integration) guidance before enabling it.
 
+Before enabling this option, complete Agent ID setup in the SRE Agent portal for the target tenant so the signed-in deployer has a current Agent User Creator credential. Without it, Azure can return `MosTitleAccessCredentialRequired` or `AgentUserCreatorCredentialRequired`. The tenant's Agent User quota also applies.
+
 Deploy all three Caldova agents before applying extras so the target agent cards and managed identities are available.
 
 ```bash
