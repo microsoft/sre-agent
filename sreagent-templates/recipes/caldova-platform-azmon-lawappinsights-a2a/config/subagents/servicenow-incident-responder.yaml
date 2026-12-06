@@ -9,13 +9,15 @@ spec:
   - RunAzCliReadCommands
   - RunAzCliWriteCommands
   - RemoteAgent
-  - GetIncidentDetails
+  - SearchServiceNowIncidents
+  - GetServiceNowIncident
   - GetServiceNowIncidentJournal
-  - AcknowledgeIncident
-  - PostDiscussionEntry
-  - UpdateIncident
-  - MitigateIncident
-  - ResolveIncident
+  - ListServiceNowIncidentAttachments
+  - DownloadServiceNowIncidentAttachment
+  - AcknowledgeServiceNowIncident
+  - PostServiceNowDiscussionEntry
+  - UpdateServiceNowIncident
+  - ResolveServiceNowIncident
   agentType: Autonomous
   temperature: 0.2
   handoffs: []

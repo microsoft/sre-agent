@@ -85,7 +85,7 @@ jq -e '
   and (.incidentFilters | length) == 1
   and .incidentFilters[0].spec.handlingAgent == "servicenow-incident-responder"
   and (.subagents | length) == 1
-  and (.subagents[0].spec.tools | contains(["AcknowledgeIncident","PostDiscussionEntry","UpdateIncident","MitigateIncident","ResolveIncident","RemoteAgent"]))
+  and (.subagents[0].spec.tools | contains(["AcknowledgeServiceNowIncident","PostServiceNowDiscussionEntry","UpdateServiceNowIncident","ResolveServiceNowIncident","GetServiceNowIncident","GetServiceNowIncidentJournal","RemoteAgent"]))
 ' "${TMP_DIR}/bash-servicenow-assembled.extras.json" >/dev/null
 jq -e '
   .subagents == 1

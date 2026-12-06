@@ -20,9 +20,11 @@ for recipe in caldova-platform-azmon-lawappinsights-a2a caldova-orders-azmon-law
     incident_filter="${recipe_dir}/automations/incident-filters/caldova-servicenow-p1p2.yaml"
     grep -F 'name: servicenow-incident-responder' "$responder" >/dev/null
     grep -F 'enabled: "{{enableServiceNow:bool}}"' "$responder" >/dev/null
-    grep -F -- '- AcknowledgeIncident' "$responder" >/dev/null
-    grep -F -- '- PostDiscussionEntry' "$responder" >/dev/null
-    grep -F -- '- ResolveIncident' "$responder" >/dev/null
+    grep -F -- '- AcknowledgeServiceNowIncident' "$responder" >/dev/null
+    grep -F -- '- PostServiceNowDiscussionEntry' "$responder" >/dev/null
+    grep -F -- '- ResolveServiceNowIncident' "$responder" >/dev/null
+    grep -F -- '- UpdateServiceNowIncident' "$responder" >/dev/null
+    grep -F -- '- GetServiceNowIncident' "$responder" >/dev/null
     grep -F -- '- RemoteAgent' "$responder" >/dev/null
     grep -F 'never put operator prompts or tool instructions in ServiceNow' "$instructions" >/dev/null
     grep -F 'platformType: ServiceNow' "$incident_platform" >/dev/null
