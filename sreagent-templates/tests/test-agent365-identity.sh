@@ -62,6 +62,8 @@ jq -e '
   (.incidentPlatforms | length) == 0
   and (.incidentFilters | length) == 0
   and (.subagents | length) == 0
+  and (.hooks | length) == 1
+  and .toolPermissions.ask == ["RunAzCliWriteCommands"]
 ' "${TMP_DIR}/bash-disabled-assembled.extras.json" >/dev/null
 jq -e '
   .subagents == 0
@@ -85,6 +87,8 @@ jq -e '
   and (.incidentFilters | length) == 1
   and .incidentFilters[0].spec.handlingAgent == "servicenow-incident-responder"
   and (.subagents | length) == 1
+  and (.hooks | length) == 1
+  and .toolPermissions.ask == ["RunAzCliWriteCommands"]
   and (.subagents[0].spec.tools | contains(["AcknowledgeServiceNowIncident","PostServiceNowDiscussionEntry","UpdateServiceNowIncident","ResolveServiceNowIncident","GetServiceNowIncident","GetServiceNowIncidentJournal","RemoteAgent"]))
 ' "${TMP_DIR}/bash-servicenow-assembled.extras.json" >/dev/null
 jq -e '

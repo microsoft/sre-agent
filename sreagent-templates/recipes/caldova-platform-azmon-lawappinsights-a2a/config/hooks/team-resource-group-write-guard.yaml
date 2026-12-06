@@ -1,0 +1,90 @@
+metadata:
+  name: team-resource-group-write-guard
+spec:
+  eventType: PreToolUse
+  hook:
+    type: command
+    matcher: RunAzCliWriteCommands
+    timeout: 10
+    failMode: block
+    script: |
+      #!/usr/bin/env python3
+      import json
+      import re
+      import shlex
+      import sys
+
+      allowed_rg = "caldova-pharmacy-showcase-platform-rg"
+
+      def finish(permission, reason):
+          print(json.dumps({
+              "ok": permission != "deny",
+              "decision": "block" if permission == "deny" else "ask",
+              "reason": reason,
+              "hookSpecificOutput": {
+                  "hookEventName": "PreToolUse",
+                  "permissionDecision": permission,
+              },
+          }))
+          raise SystemExit(0)
+
+      try:
+          context = json.load(sys.stdin)
+      except (json.JSONDecodeError, UnicodeError):
+          finish("deny", "Blocked because the Azure write request could not be parsed.")
+
+      tool_input = context.get("tool_input", {})
+      command = tool_input.get("command", "")
+      if not isinstance(command, str) or not command.strip():
+          finish("deny", "Blocked because RunAzCliWriteCommands did not contain a command.")
+      if re.search(r"[;&|`$<>\n\r]", command):
+          finish("deny", "Blocked shell chaining, substitution, or redirection in an Azure write.")
+
+      try:
+          tokens = shlex.split(command)
+      except ValueError:
+          finish("deny", "Blocked because the Azure write command could not be tokenized.")
+      if not tokens or tokens[0] != "az" or any(token.startswith("@") for token in tokens):
+          finish("deny", "Only a direct Azure CLI command with explicit arguments is allowed.")
+
+      blocked_families = {
+          "account", "ad", "billing", "deployment", "feature", "group",
+          "lock", "management-group", "policy", "provider", "rest", "role",
+      }
+      if len(tokens) < 2 or tokens[1] in blocked_families:
+          finish("deny", "Subscription-, tenant-, deployment-, RBAC-, and raw REST writes are not allowed.")
+      if len(tokens) > 2 and tokens[1:3] == ["resource", "move"]:
+          finish("deny", "Moving resources across resource groups is not allowed.")
+
+      resource_groups = []
+      scopes = []
+      index = 0
+      while index < len(tokens):
+          token = tokens[index]
+          flag, separator, inline_value = token.partition("=")
+          is_rg_flag = flag == "-g" or (flag.startswith("--") and "resource-group" in flag)
+          is_scope_flag = flag == "--scope"
+          if is_rg_flag or is_scope_flag:
+              if separator:
+                  value = inline_value
+              elif index + 1 < len(tokens):
+                  index += 1
+                  value = tokens[index]
+              else:
+                  finish("deny", f"Blocked because {flag} has no value.")
+              (resource_groups if is_rg_flag else scopes).append(value)
+          index += 1
+
+      if not resource_groups:
+          finish("deny", f"Azure writes must explicitly target resource group {allowed_rg}.")
+      if any(value.lower() != allowed_rg.lower() for value in resource_groups):
+          finish("deny", f"This agent can write only to resource group {allowed_rg}.")
+
+      id_resource_groups = re.findall(r"/resourceGroups/([^/\s\"']+)", command, re.IGNORECASE)
+      if any(value.lower() != allowed_rg.lower() for value in id_resource_groups):
+          finish("deny", f"A resource ID targets a resource group other than {allowed_rg}.")
+      if any(f"/resourcegroups/{allowed_rg.lower()}" not in value.lower() for value in scopes):
+          finish("deny", f"Every explicit scope must be inside resource group {allowed_rg}.")
+
+      finish("ask", f"Azure write is scoped to {allowed_rg}; explicit human approval is required.")
+  enabled: true

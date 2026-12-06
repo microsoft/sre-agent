@@ -41,3 +41,7 @@ Deploy all three Caldova agents before applying extras so the target agent cards
 ServiceNow is off by default. Set `enableServiceNow=true`; the recipe then prompts for the ServiceNow instance, API username, and hidden password. Its `automations/incident-platforms/servicenow.yaml` configures the connection, and `automations/incident-filters/caldova-servicenow-p1p2.yaml` installs the P1/P2 Review-mode response plan routed to `servicenow-incident-responder` when recipe extras are applied. When disabled, the generated extras contain no ServiceNow incident platform, response plan, or responder.
 
 The custom responder owns the lifecycle prompt and has the ServiceNow acknowledgement, discussion-entry, update, mitigation, and resolution tools plus Azure read/write and remote-agent coordination tools. It posts factual work notes after meaningful status changes and resolves only after verified mitigation.
+
+## Team-scoped write governance
+
+All Azure reads are allowed, while every `RunAzCliWriteCommands` call requires approval. A deterministic `PreToolUse` command hook blocks writes unless every explicit resource-group target is `caldova-pharmacy-showcase-platform-rg`; shell chaining, raw REST, deployments, RBAC, resource moves, missing resource-group arguments, and out-of-scope resource IDs are denied. Orders and Medication Risk writes must be delegated to their owning agents.

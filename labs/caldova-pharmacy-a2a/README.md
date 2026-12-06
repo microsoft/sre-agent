@@ -40,6 +40,8 @@ The application runs on Azure Container Apps. Orders and Medication Risk have in
 
 The platform agent can call either application-team agent. Application-team agents do not call each other and return their findings to the platform agent for final synthesis.
 
+Each agent has a deterministic pre-tool write guard and global tool access policy. Azure write commands require approval and must explicitly target only the team's resource group: Platform writes to `caldova-pharmacy-showcase-platform-rg`, Orders writes to `caldova-pharmacy-showcase-orders-rg`, and Medication Risk writes to `caldova-pharmacy-showcase-risk-rg`. This restriction applies even when the end user's Azure identity has broader permissions.
+
 ## Deployment
 
 Infrastructure uses a two-phase deployment:

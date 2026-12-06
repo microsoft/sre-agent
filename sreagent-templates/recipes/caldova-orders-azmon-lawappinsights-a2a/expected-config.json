@@ -3,7 +3,7 @@
   "connectors": 3,
   "skills": 0,
   "subagents": 0,
-  "hooks": 0,
+  "hooks": 1,
   "common-prompts": 0,
   "repos": [],
   "scheduled-tasks": 0,
@@ -11,5 +11,17 @@
   "incident-platforms": 0,
   "a2a-incoming": 2,
   "a2a-outgoing": 0,
+  "toolPermissions": {
+    "allow": [
+      "RunAzCliReadCommands"
+    ],
+    "ask": [
+      "RunAzCliWriteCommands"
+    ],
+    "deny": [
+      "RunAzCliWriteCommands(*caldova-pharmacy-showcase-platform-rg*)",
+      "RunAzCliWriteCommands(*caldova-pharmacy-showcase-risk-rg*)"
+    ]
+  },
   "strictVerification": true
 }

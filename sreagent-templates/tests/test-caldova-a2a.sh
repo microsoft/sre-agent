@@ -6,6 +6,15 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT
 
+guard_decision() {
+  local script_file="$1"
+  local command="$2"
+  jq -nc --arg command "$command" \
+    '{tool_name:"RunAzCliWriteCommands",tool_input:{command:$command}}' \
+    | python3 "$script_file" \
+    | jq -r '.hookSpecificOutput.permissionDecision'
+}
+
 for recipe in caldova-platform-azmon-lawappinsights-a2a caldova-orders-azmon-lawappinsights-a2a caldova-medication-risk-azmon-lawappinsights-a2a; do
   recipe_dir="${ROOT}/recipes/${recipe}"
   for required in README.md agent.json connectors.json expected-config.json roles.yaml a2a.json; do
@@ -13,7 +22,9 @@ for recipe in caldova-platform-azmon-lawappinsights-a2a caldova-orders-azmon-law
   done
   jq -e '.toggles.enableA2A == true' "${recipe_dir}/agent.json" >/dev/null
   if [[ "$recipe" == "caldova-platform-azmon-lawappinsights-a2a" ]]; then
-    jq -e '.skills == 0 and .subagents == "{{enableServiceNow:count}}" and ."incident-filters" == "{{enableServiceNow:count}}" and ."incident-platforms" == "{{enableServiceNow:count}}" and ."common-prompts" == 0' "${recipe_dir}/expected-config.json" >/dev/null
+    owned_rg="caldova-pharmacy-showcase-platform-rg"
+    other_rg="caldova-pharmacy-showcase-orders-rg"
+    jq -e '.skills == 0 and .subagents == "{{enableServiceNow:count}}" and .hooks == 1 and ."incident-filters" == "{{enableServiceNow:count}}" and ."incident-platforms" == "{{enableServiceNow:count}}" and ."common-prompts" == 0' "${recipe_dir}/expected-config.json" >/dev/null
     responder="${recipe_dir}/config/subagents/servicenow-incident-responder.yaml"
     instructions="${recipe_dir}/config/subagents/servicenow-incident-responder.instructions.md"
     incident_platform="${recipe_dir}/automations/incident-platforms/servicenow.yaml"
@@ -32,9 +43,29 @@ for recipe in caldova-platform-azmon-lawappinsights-a2a caldova-orders-azmon-law
     grep -F 'handlingAgent: servicenow-incident-responder' "$incident_filter" >/dev/null
     grep -F 'agentMode: Review' "$incident_filter" >/dev/null
   else
-    jq -e '.skills == 0 and .subagents == 0 and ."common-prompts" == 0' "${recipe_dir}/expected-config.json" >/dev/null
+    if [[ "$recipe" == "caldova-orders-azmon-lawappinsights-a2a" ]]; then
+      owned_rg="caldova-pharmacy-showcase-orders-rg"
+      other_rg="caldova-pharmacy-showcase-risk-rg"
+    else
+      owned_rg="caldova-pharmacy-showcase-risk-rg"
+      other_rg="caldova-pharmacy-showcase-orders-rg"
+    fi
+    jq -e '.skills == 0 and .subagents == 0 and .hooks == 1 and ."common-prompts" == 0' "${recipe_dir}/expected-config.json" >/dev/null
     [[ ! -d "${recipe_dir}/config/skills" ]] || { echo "${recipe} must not include diagnostic skills" >&2; exit 1; }
   fi
+
+  hook="${recipe_dir}/config/hooks/team-resource-group-write-guard.yaml"
+  policy="${recipe_dir}/tool-permissions.json"
+  [[ -f "$hook" && -f "$policy" ]]
+  jq -e --slurpfile policy "$policy" '.toolPermissions == $policy[0]' "${recipe_dir}/expected-config.json" >/dev/null
+  jq -e '.allow == ["RunAzCliReadCommands"] and .ask == ["RunAzCliWriteCommands"] and (.deny | length) == 2' "$policy" >/dev/null
+  grep -F "allowed_rg = \"${owned_rg}\"" "$hook" >/dev/null
+  guard_script="${TMP_DIR}/${recipe}-write-guard.py"
+  python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["spec"]["hook"]["script"])' "$hook" > "$guard_script"
+  [[ "$(guard_decision "$guard_script" "az containerapp revision activate -g ${owned_rg} -n app --revision rev")" == "ask" ]]
+  [[ "$(guard_decision "$guard_script" "az containerapp revision activate -g ${other_rg} -n app --revision rev")" == "deny" ]]
+  [[ "$(guard_decision "$guard_script" "az containerapp revision activate -n app --revision rev")" == "deny" ]]
+  [[ "$(guard_decision "$guard_script" "az containerapp update -g ${owned_rg} -n app; az group delete -n other")" == "deny" ]]
 done
 
 jq -e '

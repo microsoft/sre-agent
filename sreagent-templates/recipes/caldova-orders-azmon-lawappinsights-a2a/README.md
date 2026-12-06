@@ -18,4 +18,4 @@ Application-team SRE Agent for Caldova Pharmacy prescription ordering and fulfil
 ./bicep/apply-extras.sh <subscription-id> caldova-agents-rg caldova-orders-sre caldova-orders-sre/
 ```
 
-This recipe contains no skills, knowledge documents, or diagnostic instructions.
+This recipe contains no skills, knowledge documents, or diagnostic instructions. All Azure reads are allowed, while every `RunAzCliWriteCommands` call requires approval. A deterministic `PreToolUse` command hook blocks writes unless every explicit resource-group target is `caldova-pharmacy-showcase-orders-rg`.

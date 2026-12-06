@@ -18,4 +18,4 @@ Application-team SRE Agent for Caldova Pharmacy medication-safety decisions. It 
 ./bicep/apply-extras.sh <subscription-id> caldova-agents-rg caldova-medication-risk-sre caldova-medication-risk-sre/
 ```
 
-This recipe contains no skills, knowledge documents, or diagnostic instructions.
+This recipe contains no skills, knowledge documents, or diagnostic instructions. All Azure reads are allowed, while every `RunAzCliWriteCommands` call requires approval. A deterministic `PreToolUse` command hook blocks writes unless every explicit resource-group target is `caldova-pharmacy-showcase-risk-rg`.

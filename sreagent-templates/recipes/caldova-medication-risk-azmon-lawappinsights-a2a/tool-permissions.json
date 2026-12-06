@@ -1,0 +1,12 @@
+{
+  "allow": [
+    "RunAzCliReadCommands"
+  ],
+  "ask": [
+    "RunAzCliWriteCommands"
+  ],
+  "deny": [
+    "RunAzCliWriteCommands(*caldova-pharmacy-showcase-platform-rg*)",
+    "RunAzCliWriteCommands(*caldova-pharmacy-showcase-orders-rg*)"
+  ]
+}
