@@ -112,8 +112,11 @@ pwsh -NoProfile -File tests/Test-WebhookCredentials.ps1
 | [pagerduty-law-vmcosmos](recipes/pagerduty-law-vmcosmos/) | PagerDuty | VM + CosmosDB + HTTP error investigation with knowledge files and skills |
 | [dynatrace-mcp](recipes/dynatrace-mcp/) | Dynatrace | Dynatrace MCP connector for investigating application errors |
 | [minimal](recipes/minimal/) | (none) | Minimal agent — just infra + RBAC, add your own connectors and skills |
+| [servicenow-extensibility](recipes/servicenow-extensibility/) | ServiceNow | Self-contained add-on for an existing agent: OAuth MCP connector, skill, and generic write guard |
 
 Each recipe README has the full parameter list, example values, and post-deploy steps.
+
+**Existing-agent add-on:** `servicenow-extensibility` uses its own PowerShell deployment script, not `new-agent.sh`, `add-recipe.sh`, or the shared deploy backends. It leaves the existing agent configuration in place.
 
 > **Want a recipe for a different platform?** [Open a recipe request](https://github.com/microsoft/sre-agent/issues/new?template=recipe_request.md).
 
@@ -134,7 +137,7 @@ Each recipe README has the full parameter list, example values, and post-deploy 
 
 ## What Gets Deployed
 
-Every recipe deploys these resources (regardless of backend):
+New-agent recipes deploy these resources (regardless of backend):
 
 | Resource | Description |
 |---|---|

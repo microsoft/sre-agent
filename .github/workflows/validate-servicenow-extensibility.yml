@@ -1,0 +1,32 @@
+name: Validate ServiceNow extensibility recipe
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'sreagent-templates/recipes/servicenow-extensibility/**'
+      - '.github/workflows/validate-servicenow-extensibility.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'sreagent-templates/recipes/servicenow-extensibility/**'
+      - '.github/workflows/validate-servicenow-extensibility.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sreagent-templates/recipes/servicenow-extensibility
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check package and mocked deployment
+        shell: pwsh
+        run: ./tests/Test-Recipe.ps1
+      - name: Check write guard
+        run: python3 tests/test_write_guard.py
+      - name: Compile and lint Bicep
+        run: az bicep build --file infra/main.bicep --stdout > /dev/null

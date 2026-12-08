@@ -212,6 +212,12 @@ recipes/my-recipe/
 
 ## Required Files Checklist
 
+The checklist below applies to new-agent templates. Existing-agent add-ons, such as
+[`servicenow-extensibility`](recipes/servicenow-extensibility/), instead include a local deployment
+entry point, all package source and dependencies, an `expected-config.json` subset, local tests,
+and a README that states the deployment path and the existing resources it changes. Do not add a
+dummy `agent.json` to an add-on: that would advertise support for the new-agent generator.
+
 | File | Required | Purpose |
 |---|---|---|
 | `agent.json` | ✅ | Agent identity, access level, prompts for `new-agent.sh` |
