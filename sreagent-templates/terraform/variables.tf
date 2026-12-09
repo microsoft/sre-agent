@@ -98,6 +98,48 @@ variable "existing_managed_identity_id" {
   default     = ""
 }
 
+variable "enable_agent365_identity" {
+  description = "Provision a Microsoft Entra Agent ID and its Agent 365 user. Review Agent 365 data handling before enabling."
+  type        = bool
+  default     = false
+}
+
+variable "agent_identity_name" {
+  description = "Agent ID name. Defaults to <agent_name>-agent-identity."
+  type        = string
+  default     = ""
+}
+
+variable "agent_identity_sponsor_object_id" {
+  description = "Object ID of the user or supported group sponsoring the Agent ID. Required when enable_agent365_identity is true."
+  type        = string
+  default     = ""
+}
+
+variable "agent_identity_tenant_id" {
+  description = "Microsoft Entra tenant ID. Defaults to the deployment tenant."
+  type        = string
+  default     = ""
+}
+
+variable "agent_user_name" {
+  description = "User name portion of the Agent 365 user principal name. Defaults to <agent_name>-a365."
+  type        = string
+  default     = ""
+}
+
+variable "agent_user_domain" {
+  description = "Domain portion of the Agent 365 user principal name. Required when enable_agent365_identity is true."
+  type        = string
+  default     = ""
+}
+
+variable "agent_user_display_name" {
+  description = "Agent 365 user display name. Defaults to agent_name."
+  type        = string
+  default     = ""
+}
+
 variable "existing_agent_app_insights_id" {
   description = "Resource ID of an existing Application Insights for agent telemetry. If provided, skips creating a new one."
   type        = string

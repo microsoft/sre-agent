@@ -1,0 +1,161 @@
+{
+  "_recipe": "caldova-platform-azmon-lawappinsights-a2a",
+  "_scenario": "caldova-platform-azmon-lawappinsights-a2a",
+  "_description": "Caldova Pharmacy shared-platform SRE Agent with Azure observability, ServiceNow incident response, one-level A2A delegation, and optional Microsoft Entra Agent ID plus Agent 365 user provisioning.",
+  "_prerequisites": [
+    "Caldova platform resource group",
+    "Application Insights component",
+    "Log Analytics workspace",
+    "ServiceNow instance with API access"
+  ],
+  "_prompts": {
+    "agentName": {
+      "ask": "Agent name",
+      "default": "caldova-platform-sre",
+      "required": true
+    },
+    "resourceGroup": {
+      "ask": "Resource group for the agents",
+      "default": "caldova-agents-rg",
+      "required": true
+    },
+    "location": {
+      "ask": "Region",
+      "default": "westus2",
+      "required": true
+    },
+    "targetRGs": {
+      "ask": "Platform resource groups to monitor (comma-separated)",
+      "default": "caldova-pharmacy-showcase-platform-rg",
+      "required": true
+    },
+    "lawId": {
+      "ask": "Platform Log Analytics workspace resource ID",
+      "required": true
+    },
+    "appInsightsId": {
+      "ask": "Platform Application Insights resource ID",
+      "required": true
+    },
+    "appInsightsAppId": {
+      "ask": "Platform Application Insights Application ID",
+      "required": true
+    },
+    "enableServiceNow": {
+      "ask": "Configure ServiceNow incident intake",
+      "default": "false",
+      "options": [
+        "true",
+        "false"
+      ]
+    },
+    "snowInstance": {
+      "ask": "ServiceNow instance URL (for example, https://dev123456.service-now.com)",
+      "required": true,
+      "when": {
+        "key": "enableServiceNow",
+        "equals": "true"
+      }
+    },
+    "snowUser": {
+      "ask": "ServiceNow API username",
+      "required": true,
+      "when": {
+        "key": "enableServiceNow",
+        "equals": "true"
+      }
+    },
+    "snowPassword": {
+      "ask": "ServiceNow password",
+      "required": true,
+      "secret": true,
+      "when": {
+        "key": "enableServiceNow",
+        "equals": "true"
+      }
+    },
+    "snowAssignmentGroup": {
+      "ask": "sys_id of the ServiceNow assignment group for the Caldova Platform SRE team",
+      "required": true,
+      "when": {
+        "key": "enableServiceNow",
+        "equals": "true"
+      }
+    },
+    "enableAgent365Identity": {
+      "ask": "Create a Microsoft Entra Agent ID and Agent 365 user",
+      "default": "false",
+      "options": [
+        "true",
+        "false"
+      ]
+    },
+    "agentIdentityName": {
+      "ask": "Agent ID name",
+      "default": "caldova-platform-sre-agent-identity"
+    },
+    "agentIdentitySponsorObjectId": {
+      "ask": "Agent ID sponsor object ID (required when Agent 365 is enabled)"
+    },
+    "agentIdentityTenantId": {
+      "ask": "Microsoft Entra tenant ID (blank uses the deployment tenant)"
+    },
+    "agentUserName": {
+      "ask": "Agent 365 user name",
+      "default": "caldova-platform-sre-a365"
+    },
+    "agentUserDomain": {
+      "ask": "Agent 365 user domain (required when Agent 365 is enabled)"
+    },
+    "agentUserDisplayName": {
+      "ask": "Agent 365 user display name",
+      "default": "Caldova Platform SRE Agent"
+    },
+    "modelProvider": {
+      "ask": "AI model provider",
+      "default": "Anthropic",
+      "options": [
+        "Anthropic",
+        "Azure OpenAI"
+      ]
+    }
+  },
+  "identity": {
+    "agentName": "{{agentName}}",
+    "resourceGroup": "{{resourceGroup}}",
+    "subscription": "",
+    "location": "{{location}}",
+    "targetResourceGroups": [
+      "{{targetRGs}}"
+    ]
+  },
+  "access": {
+    "accessLevel": "Low",
+    "actionMode": "Review"
+  },
+  "upgradeChannel": "Preview",
+  "defaultModelProvider": "{{modelProvider}}",
+  "monthlyAgentUnitLimit": 10000,
+  "tags": {
+    "application": "caldova-pharmacy",
+    "team": "platform"
+  },
+  "agent365": {
+    "enabled": "{{enableAgent365Identity:bool}}",
+    "identityName": "{{agentIdentityName}}",
+    "sponsorObjectId": "{{agentIdentitySponsorObjectId}}",
+    "tenantId": "{{agentIdentityTenantId}}",
+    "agentUser": {
+      "userName": "{{agentUserName}}",
+      "domain": "{{agentUserDomain}}",
+      "displayName": "{{agentUserDisplayName}}"
+    }
+  },
+  "toggles": {
+    "enableA2A": true,
+    "enableWebhookBridge": false,
+    "webhookBridgeTriggerUrl": ""
+  },
+  "existingUamiId": "",
+  "existingAgentAppInsightsId": ""
+}

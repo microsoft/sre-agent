@@ -1,0 +1,11 @@
+# Read-only access so the Platform agent can confirm root causes in team
+# resource groups. Writes there stay blocked by the team write guard.
+roles:
+  - name: Reader on Orders resource group
+    type: azure-role
+    role_definition_id: Reader
+    scope: "/subscriptions/{{subscription}}/resourceGroups/caldova-pharmacy-showcase-orders-rg"
+  - name: Reader on Medication Risk resource group
+    type: azure-role
+    role_definition_id: Reader
+    scope: "/subscriptions/{{subscription}}/resourceGroups/caldova-pharmacy-showcase-risk-rg"

@@ -1,0 +1,22 @@
+enabled: "{{enableServiceNow:bool}}"
+metadata:
+  name: servicenow-medication-risk-responder
+spec:
+  instructions: subagents/servicenow-medication-risk-responder.instructions.md
+  handoffDescription: Mitigates ServiceNow incidents handed to the Caldova Medication Risk SRE assignment group.
+  tools:
+  - SearchMemory
+  - RunAzCliReadCommands
+  - RunAzCliWriteCommands
+  - SearchServiceNowIncidents
+  - AcknowledgeServiceNowIncident
+  - GetServiceNowIncident
+  - GetServiceNowIncidentJournal
+  - ListServiceNowIncidentAttachments
+  - DownloadServiceNowIncidentAttachment
+  - PostServiceNowDiscussionEntry
+  - UpdateServiceNowIncident
+  - ResolveServiceNowIncident
+  agentType: Autonomous
+  temperature: 0.2
+  handoffs: []
