@@ -6,7 +6,7 @@
   "hooks": 1,
   "common-prompts": 0,
   "repos": [],
-  "scheduled-tasks": 0,
+  "scheduled-tasks": "{{enableServiceNow:count}}",
   "incident-filters": "{{enableServiceNow:count}}",
   "incident-platforms": "{{enableServiceNow:count}}",
   "a2a-incoming": 0,

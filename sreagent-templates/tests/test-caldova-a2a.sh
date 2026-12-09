@@ -45,6 +45,14 @@ for recipe in caldova-platform-azmon-lawappinsights-a2a caldova-orders-azmon-law
     grep -F -- '- "{{snowAssignmentGroup}}"' "$incident_filter" >/dev/null
     grep -F 'Caldova Medication Risk SRE' "$instructions" >/dev/null
     grep -F 'Caldova Orders SRE' "$instructions" >/dev/null
+    grep -F 'Reassign an incident at most once' "$instructions" >/dev/null
+    grep -F 'Human review needed:' "$instructions" >/dev/null
+    grep -F 'GetServiceNowIncidentJournal' "$instructions" >/dev/null
+    grep -F '`assigned_to` set to an empty string' "$instructions" >/dev/null
+    jq -e '."scheduled-tasks" == "{{enableServiceNow:count}}"' "${recipe_dir}/expected-config.json" >/dev/null
+    handback="${recipe_dir}/automations/scheduled-tasks/caldova-servicenow-handback-check.yaml"
+    grep -F 'enabled: "{{enableServiceNow:bool}}"' "$handback" >/dev/null
+    grep -F 'handlingAgent: servicenow-incident-responder' "$handback" >/dev/null
   else
     if [[ "$recipe" == "caldova-orders-azmon-lawappinsights-a2a" ]]; then
       owned_rg="caldova-pharmacy-showcase-orders-rg"
@@ -64,12 +72,18 @@ for recipe in caldova-platform-azmon-lawappinsights-a2a caldova-orders-azmon-law
     grep -F 'enabled: "{{enableServiceNow:bool}}"' "$responder" >/dev/null
     grep -F -- '- UpdateServiceNowIncident' "$responder" >/dev/null
     grep -F -- '- PostServiceNowDiscussionEntry' "$responder" >/dev/null
-    ! grep -F -- '- ResolveServiceNowIncident' "$responder" >/dev/null
+    grep -F -- '- AcknowledgeServiceNowIncident' "$responder" >/dev/null
+    grep -F -- '- ResolveServiceNowIncident' "$responder" >/dev/null
     ! grep -F -- '- RemoteAgent' "$responder" >/dev/null
     grep -F "handlingAgent: servicenow-${slug}-responder" "$incident_filter" >/dev/null
     grep -F -- '- "{{snowAssignmentGroup}}"' "$incident_filter" >/dev/null
     grep -F "$owned_rg" "$instructions" >/dev/null
     grep -F 'Caldova Platform SRE' "$instructions" >/dev/null
+    grep -F 'Reassign an incident at most once' "$instructions" >/dev/null
+    grep -F 'Human review needed:' "$instructions" >/dev/null
+    grep -F 'GetServiceNowIncidentJournal' "$instructions" >/dev/null
+    grep -F '`assigned_to` set to an empty string' "$instructions" >/dev/null
+    grep -F 'ResolveServiceNowIncident' "$instructions" >/dev/null
     [[ ! -d "${recipe_dir}/config/skills" ]] || { echo "${recipe} must not include diagnostic skills" >&2; exit 1; }
   fi
 

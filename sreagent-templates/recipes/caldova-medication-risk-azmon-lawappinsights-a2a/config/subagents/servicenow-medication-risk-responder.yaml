@@ -9,12 +9,14 @@ spec:
   - RunAzCliReadCommands
   - RunAzCliWriteCommands
   - SearchServiceNowIncidents
+  - AcknowledgeServiceNowIncident
   - GetServiceNowIncident
   - GetServiceNowIncidentJournal
   - ListServiceNowIncidentAttachments
   - DownloadServiceNowIncidentAttachment
   - PostServiceNowDiscussionEntry
   - UpdateServiceNowIncident
+  - ResolveServiceNowIncident
   agentType: Autonomous
   temperature: 0.2
   handoffs: []

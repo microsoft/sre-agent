@@ -63,6 +63,7 @@ jq -e '
   and (.incidentFilters | length) == 0
   and (.subagents | length) == 0
   and (.hooks | length) == 1
+  and (.scheduledTasks | length) == 0
   and .toolPermissions.ask == ["RunAzCliWriteCommands"]
 ' "${TMP_DIR}/bash-disabled-assembled.extras.json" >/dev/null
 jq -e '
@@ -88,6 +89,8 @@ jq -e '
   and (.incidentFilters | length) == 1
   and .incidentFilters[0].spec.handlingAgent == "servicenow-incident-responder"
   and .incidentFilters[0].spec.assignmentGroups == ["platform-group-sys-id"]
+  and (.scheduledTasks | length) == 1
+  and .scheduledTasks[0].spec.handlingAgent == "servicenow-incident-responder"
   and (.subagents | length) == 1
   and (.hooks | length) == 1
   and .toolPermissions.ask == ["RunAzCliWriteCommands"]
@@ -106,7 +109,7 @@ if "${ROOT}/bin/new-agent.sh" "${COMMON_ARGS[@]}" \
   echo "Expected enabled ServiceNow generation with missing credentials to fail" >&2
   exit 1
 fi
-grep -q 'snowInstance is required' "${TMP_DIR}/snow-missing.err"
+grep -Eq '(snowInstance|snowUser|snowPassword|snowAssignmentGroup) is required' "${TMP_DIR}/snow-missing.err"
 
 "${ROOT}/bicep/assemble-agent.sh" "${TMP_DIR}/bash-enabled" \
   --output "${TMP_DIR}/bash-enabled-assembled" >/dev/null
@@ -199,7 +202,7 @@ for team in orders:caldova-orders-azmon-lawappinsights-a2a medication-risk:caldo
         and .incidentFilters[0].spec.handlingAgent == ("servicenow-" + $slug + "-responder")
         and .incidentFilters[0].spec.assignmentGroups == [$slug + "-group-sys-id"]
         and (.subagents | length) == 1
-        and (.subagents[0].spec.tools | index("ResolveServiceNowIncident")) == null
+        and (.subagents[0].spec.tools | contains(["AcknowledgeServiceNowIncident","GetServiceNowIncident","GetServiceNowIncidentJournal","ResolveServiceNowIncident"]))
       ' "${TMP_DIR}/${slug}-${state}-assembled.extras.json" >/dev/null
       jq -e '.subagents == 1 and ."incident-filters" == 1 and ."incident-platforms" == 1' "${TMP_DIR}/${slug}-${state}/expected-config.json" >/dev/null
     else

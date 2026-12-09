@@ -11,7 +11,6 @@ spec:
   - "2"
   handlingAgent: servicenow-incident-responder
   agentMode: Review
-  deepInvestigationEnabled: false
   maxAutomatedInvestigationAttempts: 3
   mergeEnabled: true
   mergeWindowHours: 1
