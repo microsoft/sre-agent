@@ -49,10 +49,8 @@ for recipe in caldova-platform-azmon-lawappinsights-a2a caldova-orders-azmon-law
     grep -F 'Human review needed:' "$instructions" >/dev/null
     grep -F 'GetServiceNowIncidentJournal' "$instructions" >/dev/null
     grep -F '`assigned_to` set to an empty string' "$instructions" >/dev/null
-    jq -e '."scheduled-tasks" == "{{enableServiceNow:count}}"' "${recipe_dir}/expected-config.json" >/dev/null
-    handback="${recipe_dir}/automations/scheduled-tasks/caldova-servicenow-handback-check.yaml"
-    grep -F 'enabled: "{{enableServiceNow:bool}}"' "$handback" >/dev/null
-    grep -F 'handlingAgent: servicenow-incident-responder' "$handback" >/dev/null
+    [[ ! -d "${recipe_dir}/automations/scheduled-tasks" ]]
+    python3 -c 'import sys, yaml; r = yaml.safe_load(open(sys.argv[1]))["roles"]; assert sorted(x["scope"].rsplit("/", 1)[-1] for x in r) == ["caldova-pharmacy-showcase-orders-rg", "caldova-pharmacy-showcase-risk-rg"] and all(x["type"] == "azure-role" and x["role_definition_id"] == "Reader" for x in r)' "${recipe_dir}/roles.yaml"
   else
     if [[ "$recipe" == "caldova-orders-azmon-lawappinsights-a2a" ]]; then
       owned_rg="caldova-pharmacy-showcase-orders-rg"
@@ -79,6 +77,7 @@ for recipe in caldova-platform-azmon-lawappinsights-a2a caldova-orders-azmon-law
     grep -F -- '- "{{snowAssignmentGroup}}"' "$incident_filter" >/dev/null
     grep -F "$owned_rg" "$instructions" >/dev/null
     grep -F 'Caldova Platform SRE' "$instructions" >/dev/null
+    grep -F 'do not reassign it back' "$instructions" >/dev/null
     grep -F 'Reassign an incident at most once' "$instructions" >/dev/null
     grep -F 'Human review needed:' "$instructions" >/dev/null
     grep -F 'GetServiceNowIncidentJournal' "$instructions" >/dev/null

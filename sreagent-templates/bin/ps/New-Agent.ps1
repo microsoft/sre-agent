@@ -333,6 +333,10 @@ if ($Values.ContainsKey('modelProvider')) {
     }
 }
 
+if (-not $Values.ContainsKey('subscription')) {
+    $Values['subscription'] = $Subscription
+}
+
 # Replace {{placeholders}} with user values in all JSON and YAML files
 $templateFiles = Get-ChildItem -Path $Output -Recurse -Include "*.json", "*.yaml" -File
 foreach ($file in $templateFiles) {

@@ -9,6 +9,8 @@ spec:
   priorities:
   - "1"
   - "2"
+  - "3"
+  - "4"
   handlingAgent: servicenow-incident-responder
   agentMode: Review
   maxAutomatedInvestigationAttempts: 3

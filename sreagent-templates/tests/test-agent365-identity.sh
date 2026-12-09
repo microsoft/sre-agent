@@ -89,8 +89,7 @@ jq -e '
   and (.incidentFilters | length) == 1
   and .incidentFilters[0].spec.handlingAgent == "servicenow-incident-responder"
   and .incidentFilters[0].spec.assignmentGroups == ["platform-group-sys-id"]
-  and (.scheduledTasks | length) == 1
-  and .scheduledTasks[0].spec.handlingAgent == "servicenow-incident-responder"
+  and (.scheduledTasks | length) == 0
   and (.subagents | length) == 1
   and (.hooks | length) == 1
   and .toolPermissions.ask == ["RunAzCliWriteCommands"]
@@ -101,6 +100,7 @@ jq -e '
   and ."incident-filters" == 1
   and ."incident-platforms" == 1
 ' "${TMP_DIR}/bash-servicenow/expected-config.json" >/dev/null
+grep -F 'scope: "/subscriptions/test-subscription/resourceGroups/caldova-pharmacy-showcase-orders-rg"' "${TMP_DIR}/bash-servicenow/roles.yaml" >/dev/null
 
 if "${ROOT}/bin/new-agent.sh" "${COMMON_ARGS[@]}" \
   --set enableAgent365Identity=false \
@@ -174,6 +174,7 @@ jq -e '
   and .incidentFilters[0].spec.assignmentGroups == ["platform-group-sys-id"]
   and (.subagents | length) == 1
 ' "${TMP_DIR}/ps-servicenow-assembled.extras.json" >/dev/null
+grep -F 'scope: "/subscriptions/test-subscription/resourceGroups/caldova-pharmacy-showcase-risk-rg"' "${TMP_DIR}/ps-servicenow/roles.yaml" >/dev/null
 
 for team in orders:caldova-orders-azmon-lawappinsights-a2a medication-risk:caldova-medication-risk-azmon-lawappinsights-a2a; do
   slug="${team%%:*}"

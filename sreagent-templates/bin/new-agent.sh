@@ -275,6 +275,7 @@ while IFS="=" read -r key val || [[ -n "$key" ]]; do
   echo "${key}=$(_map_value "$val")" >> "$MAPPED_FILE"
 done < "$VALUES_FILE"
 mv "$MAPPED_FILE" "$VALUES_FILE"
+[[ -n "$(_get "$VALUES_FILE" "subscription")" ]] || _set "$VALUES_FILE" "subscription" "$SUBSCRIPTION"
 
 # Replace {{placeholders}} with user values in all JSON and YAML files
 for file in $(find "$OUTPUT" -type f \( -name '*.json' -o -name '*.yaml' \)); do

@@ -61,8 +61,7 @@ ServiceNow is off by default in all three agent recipes. Create three assignment
 |---|---|---|
 | 1 | Platform | Acknowledges a P1/P2 incident in `Caldova Platform SRE`, diagnoses it, and asks the Orders and Medication Risk agents to confirm (read-only). |
 | 2 | Platform | Posts the root cause and exact fix as a work note, then sets `assignment_group` to the owning team. |
-| 3 | Owning team | Its response plan picks up the incident. It confirms the root cause, proposes the fix in its own resource group for approval, verifies recovery, and sets `assignment_group` back to `Caldova Platform SRE`. |
-| 4 | Platform | Verifies recovery end to end from gateway and Orders telemetry, posts the final root cause, and resolves. |
+| 3 | Owning team | Its response plan picks up the incident. It confirms the root cause, proposes the fix in its own resource group for approval, verifies recovery end to end, posts the root cause, and resolves. |
 
 Give each team its own ServiceNow API user with the `itil` role (read and update incidents) and the `audit_viewer` role (read `sys_journal_field`, which the journal tool needs to see work notes and comments), and make it a member of that team's assignment group. Acknowledging an incident assigns it to the acknowledging user, and ServiceNow's "Abort changes on group" business rule rejects a group change while the assignee is not a member of the new group, so each responder clears `assigned_to` in the same update that changes `assignment_group`.
 
