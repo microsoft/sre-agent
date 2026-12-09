@@ -38,9 +38,11 @@ Deploy all three Caldova agents before applying extras so the target agent cards
 
 ## Optional ServiceNow incident intake
 
-ServiceNow is off by default. Set `enableServiceNow=true`; the recipe then prompts for the ServiceNow instance, API username, and hidden password. Its `automations/incident-platforms/servicenow.yaml` configures the connection, and `automations/incident-filters/caldova-servicenow-p1p2.yaml` installs the P1/P2 Review-mode response plan routed to `servicenow-incident-responder` when recipe extras are applied. When disabled, the generated extras contain no ServiceNow incident platform, response plan, or responder.
+ServiceNow is off by default. Set `enableServiceNow=true`; the recipe then prompts for the ServiceNow instance, API username, hidden password, and the `sys_id` of the `Caldova Platform SRE` assignment group. Applying the extras configures the ServiceNow connection and installs `caldova-servicenow-p1p2`, a P1/P2 Review-mode response plan scoped to that assignment group and routed to `servicenow-incident-responder`. When disabled, the generated extras contain no ServiceNow incident platform, response plan, or responder.
 
-The custom responder owns the lifecycle prompt and has the ServiceNow acknowledgement, discussion-entry, update, mitigation, and resolution tools plus Azure read/write and remote-agent coordination tools. It posts factual work notes after meaningful status changes and resolves only after verified mitigation.
+The responder acknowledges the incident, diagnoses it, and asks the Orders and Medication Risk agents to confirm findings (read-only). When the root cause is in another team's resources, it posts the root cause and recommended fix as a work note and sets `assignment_group` to `Caldova Orders SRE` or `Caldova Medication Risk SRE`. That team's agent mitigates in its own conversation with its own approvals and hands the incident back to `Caldova Platform SRE`, where this responder verifies recovery end to end and resolves.
+
+Create the three assignment groups in ServiceNow before applying the recipes: `Caldova Platform SRE`, `Caldova Orders SRE`, and `Caldova Medication Risk SRE`. Enable ServiceNow in the Orders and Medication Risk recipes too, each with its own group `sys_id`.
 
 ## Team-scoped write governance
 

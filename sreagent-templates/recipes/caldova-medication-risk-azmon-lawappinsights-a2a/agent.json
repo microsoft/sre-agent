@@ -5,7 +5,8 @@
   "_prerequisites": [
     "Caldova medication-risk resource group",
     "Application Insights component",
-    "Log Analytics workspace"
+    "Log Analytics workspace",
+    "Optional: ServiceNow instance with API access and a team assignment group"
   ],
   "_prompts": {
     "agentName": {
@@ -39,6 +40,47 @@
     "appInsightsAppId": {
       "ask": "Medication Risk Application Insights Application ID",
       "required": true
+    },
+    "enableServiceNow": {
+      "ask": "Configure ServiceNow incident intake",
+      "default": "false",
+      "options": [
+        "true",
+        "false"
+      ]
+    },
+    "snowInstance": {
+      "ask": "ServiceNow instance URL (for example, https://dev123456.service-now.com)",
+      "required": true,
+      "when": {
+        "key": "enableServiceNow",
+        "equals": "true"
+      }
+    },
+    "snowUser": {
+      "ask": "ServiceNow API username",
+      "required": true,
+      "when": {
+        "key": "enableServiceNow",
+        "equals": "true"
+      }
+    },
+    "snowPassword": {
+      "ask": "ServiceNow password",
+      "required": true,
+      "secret": true,
+      "when": {
+        "key": "enableServiceNow",
+        "equals": "true"
+      }
+    },
+    "snowAssignmentGroup": {
+      "ask": "sys_id of the ServiceNow assignment group for the Caldova Medication Risk SRE team",
+      "required": true,
+      "when": {
+        "key": "enableServiceNow",
+        "equals": "true"
+      }
     },
     "modelProvider": {
       "ask": "AI model provider",

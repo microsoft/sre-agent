@@ -4,6 +4,8 @@ metadata:
 spec:
   incidentPlatform: ServiceNow
   isEnabled: true
+  assignmentGroups:
+  - "{{snowAssignmentGroup}}"
   priorities:
   - "1"
   - "2"

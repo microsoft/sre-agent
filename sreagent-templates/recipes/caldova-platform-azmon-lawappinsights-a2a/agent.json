@@ -74,6 +74,14 @@
         "equals": "true"
       }
     },
+    "snowAssignmentGroup": {
+      "ask": "sys_id of the ServiceNow assignment group for the Caldova Platform SRE team",
+      "required": true,
+      "when": {
+        "key": "enableServiceNow",
+        "equals": "true"
+      }
+    },
     "enableAgent365Identity": {
       "ask": "Create a Microsoft Entra Agent ID and Agent 365 user",
       "default": "false",

@@ -77,6 +77,7 @@ jq -e '
   --set snowInstance=https://example.service-now.com \
   --set snowUser=test-user \
   --set snowPassword=test-password \
+  --set snowAssignmentGroup=platform-group-sys-id \
   --output "${TMP_DIR}/bash-servicenow" >/dev/null
 
 "${ROOT}/bicep/assemble-agent.sh" "${TMP_DIR}/bash-servicenow" \
@@ -86,6 +87,7 @@ jq -e '
   and .incidentPlatforms[0].spec.platformType == "ServiceNow"
   and (.incidentFilters | length) == 1
   and .incidentFilters[0].spec.handlingAgent == "servicenow-incident-responder"
+  and .incidentFilters[0].spec.assignmentGroups == ["platform-group-sys-id"]
   and (.subagents | length) == 1
   and (.hooks | length) == 1
   and .toolPermissions.ask == ["RunAzCliWriteCommands"]
@@ -148,7 +150,7 @@ pwsh -NoProfile -File "${ROOT}/bin/ps/New-Agent.ps1" \
   -Subscription test-subscription \
   -NonInteractive \
   -NoTelemetry \
-  -Set 'lawId=/subscriptions/test-subscription/resourceGroups/platform/providers/Microsoft.OperationalInsights/workspaces/platform-law,appInsightsId=/subscriptions/test-subscription/resourceGroups/platform/providers/Microsoft.Insights/components/platform-ai,appInsightsAppId=platform-ai-app-id,enableAgent365Identity=false,enableServiceNow=true,snowInstance=https://example.service-now.com,snowUser=test-user,snowPassword=test-password' \
+  -Set 'lawId=/subscriptions/test-subscription/resourceGroups/platform/providers/Microsoft.OperationalInsights/workspaces/platform-law,appInsightsId=/subscriptions/test-subscription/resourceGroups/platform/providers/Microsoft.Insights/components/platform-ai,appInsightsAppId=platform-ai-app-id,enableAgent365Identity=false,enableServiceNow=true,snowInstance=https://example.service-now.com,snowUser=test-user,snowPassword=test-password,snowAssignmentGroup=platform-group-sys-id' \
   -Output "${TMP_DIR}/ps-servicenow" >/dev/null
 
 pwsh -NoProfile -File "${ROOT}/bicep/Assemble-Agent.ps1" \
@@ -166,8 +168,46 @@ pwsh -NoProfile -File "${ROOT}/bicep/Assemble-Agent.ps1" \
 jq -e '
   (.incidentPlatforms | length) == 1
   and (.incidentFilters | length) == 1
+  and .incidentFilters[0].spec.assignmentGroups == ["platform-group-sys-id"]
   and (.subagents | length) == 1
 ' "${TMP_DIR}/ps-servicenow-assembled.extras.json" >/dev/null
+
+for team in orders:caldova-orders-azmon-lawappinsights-a2a medication-risk:caldova-medication-risk-azmon-lawappinsights-a2a; do
+  slug="${team%%:*}"
+  team_recipe="${team#*:}"
+  for state in false true; do
+    team_args=(
+      --recipe "$team_recipe"
+      --subscription test-subscription
+      --non-interactive
+      --no-telemetry
+      --set lawId=/subscriptions/test-subscription/resourceGroups/team/providers/Microsoft.OperationalInsights/workspaces/team-law
+      --set appInsightsId=/subscriptions/test-subscription/resourceGroups/team/providers/Microsoft.Insights/components/team-ai
+      --set appInsightsAppId=team-ai-app-id
+      --set enableServiceNow="$state"
+      --output "${TMP_DIR}/${slug}-${state}"
+    )
+    if [[ "$state" == "true" ]]; then
+      team_args+=(--set snowInstance=https://example.service-now.com --set snowUser=test-user --set snowPassword=test-password --set snowAssignmentGroup="${slug}-group-sys-id")
+    fi
+    "${ROOT}/bin/new-agent.sh" "${team_args[@]}" >/dev/null
+    "${ROOT}/bicep/assemble-agent.sh" "${TMP_DIR}/${slug}-${state}" --output "${TMP_DIR}/${slug}-${state}-assembled" >/dev/null
+    if [[ "$state" == "true" ]]; then
+      jq -e --arg slug "$slug" '
+        (.incidentPlatforms | length) == 1
+        and (.incidentFilters | length) == 1
+        and .incidentFilters[0].spec.handlingAgent == ("servicenow-" + $slug + "-responder")
+        and .incidentFilters[0].spec.assignmentGroups == [$slug + "-group-sys-id"]
+        and (.subagents | length) == 1
+        and (.subagents[0].spec.tools | index("ResolveServiceNowIncident")) == null
+      ' "${TMP_DIR}/${slug}-${state}-assembled.extras.json" >/dev/null
+      jq -e '.subagents == 1 and ."incident-filters" == 1 and ."incident-platforms" == 1' "${TMP_DIR}/${slug}-${state}/expected-config.json" >/dev/null
+    else
+      jq -e '(.incidentPlatforms | length) == 0 and (.incidentFilters | length) == 0 and (.subagents | length) == 0 and (.hooks | length) == 1' "${TMP_DIR}/${slug}-${state}-assembled.extras.json" >/dev/null
+      jq -e '.subagents == 0 and ."incident-filters" == 0 and ."incident-platforms" == 0' "${TMP_DIR}/${slug}-${state}/expected-config.json" >/dev/null
+    fi
+  done
+done
 
 pwsh -NoProfile -File "${ROOT}/bicep/Assemble-Agent.ps1" \
   -ConfigDir "${TMP_DIR}/bash-enabled" \

@@ -42,15 +42,34 @@ for recipe in caldova-platform-azmon-lawappinsights-a2a caldova-orders-azmon-law
     grep -F 'connectionKey:' "$incident_platform" >/dev/null
     grep -F 'handlingAgent: servicenow-incident-responder' "$incident_filter" >/dev/null
     grep -F 'agentMode: Review' "$incident_filter" >/dev/null
+    grep -F -- '- "{{snowAssignmentGroup}}"' "$incident_filter" >/dev/null
+    grep -F 'Caldova Medication Risk SRE' "$instructions" >/dev/null
+    grep -F 'Caldova Orders SRE' "$instructions" >/dev/null
   else
     if [[ "$recipe" == "caldova-orders-azmon-lawappinsights-a2a" ]]; then
       owned_rg="caldova-pharmacy-showcase-orders-rg"
       other_rg="caldova-pharmacy-showcase-risk-rg"
+      slug="orders"
     else
       owned_rg="caldova-pharmacy-showcase-risk-rg"
       other_rg="caldova-pharmacy-showcase-orders-rg"
+      slug="medication-risk"
     fi
-    jq -e '.skills == 0 and .subagents == 0 and .hooks == 1 and ."common-prompts" == 0' "${recipe_dir}/expected-config.json" >/dev/null
+    jq -e '.skills == 0 and .subagents == "{{enableServiceNow:count}}" and .hooks == 1 and ."incident-filters" == "{{enableServiceNow:count}}" and ."incident-platforms" == "{{enableServiceNow:count}}" and ."common-prompts" == 0' "${recipe_dir}/expected-config.json" >/dev/null
+    jq -e '._prompts.enableServiceNow.default == "false" and ._prompts.snowAssignmentGroup.when.key == "enableServiceNow"' "${recipe_dir}/agent.json" >/dev/null
+    responder="${recipe_dir}/config/subagents/servicenow-${slug}-responder.yaml"
+    instructions="${recipe_dir}/config/subagents/servicenow-${slug}-responder.instructions.md"
+    incident_filter="${recipe_dir}/automations/incident-filters/caldova-servicenow-${slug}.yaml"
+    grep -F 'platformType: ServiceNow' "${recipe_dir}/automations/incident-platforms/servicenow.yaml" >/dev/null
+    grep -F 'enabled: "{{enableServiceNow:bool}}"' "$responder" >/dev/null
+    grep -F -- '- UpdateServiceNowIncident' "$responder" >/dev/null
+    grep -F -- '- PostServiceNowDiscussionEntry' "$responder" >/dev/null
+    ! grep -F -- '- ResolveServiceNowIncident' "$responder" >/dev/null
+    ! grep -F -- '- RemoteAgent' "$responder" >/dev/null
+    grep -F "handlingAgent: servicenow-${slug}-responder" "$incident_filter" >/dev/null
+    grep -F -- '- "{{snowAssignmentGroup}}"' "$incident_filter" >/dev/null
+    grep -F "$owned_rg" "$instructions" >/dev/null
+    grep -F 'Caldova Platform SRE' "$instructions" >/dev/null
     [[ ! -d "${recipe_dir}/config/skills" ]] || { echo "${recipe} must not include diagnostic skills" >&2; exit 1; }
   fi
 

@@ -53,13 +53,18 @@ See [`infra/README.md`](infra/README.md) for parameters and commands. The servic
 
 After all three agents are deployed, apply each generated recipe's extras. The Orders and Medication Risk recipes allow only the platform agent's managed identities and grant them the target-scoped A2A caller permissions; the platform recipe creates its two outgoing UAMI connections and verifies authenticated agent-card discovery.
 
-### Optional ServiceNow incident intake
+### Optional ServiceNow incident hand-off
 
-ServiceNow is off by default in the Platform agent recipe. Set `enableServiceNow=true`; the recipe then prompts for the ServiceNow instance, API username, and hidden password. Applying the generated recipe extras configures the ServiceNow incident platform and installs the `caldova-servicenow-p1p2` response plan for priorities 1 and 2 in Review mode, routed to `servicenow-incident-responder`. When disabled, the generated extras contain no ServiceNow incident platform, response plan, or responder.
+ServiceNow is off by default in all three agent recipes. Create three assignment groups in ServiceNow: `Caldova Platform SRE`, `Caldova Orders SRE`, and `Caldova Medication Risk SRE`. Then set `enableServiceNow=true` in each recipe with the same instance, an API account, and that team's group `sys_id`. Each agent gets its own ServiceNow connection and a Review-mode response plan scoped to its own assignment group.
 
-The Platform agent recipe includes a custom ServiceNow incident responder with the lifecycle prompt and tools to acknowledge, add work notes, coordinate with the application-team agents, mitigate after approval, verify recovery, and resolve the incident.
+| Step | Agent | ServiceNow action |
+|---|---|---|
+| 1 | Platform | Acknowledges a P1/P2 incident in `Caldova Platform SRE`, diagnoses it, and asks the Orders and Medication Risk agents to confirm (read-only). |
+| 2 | Platform | Posts the root cause and exact fix as a work note, then sets `assignment_group` to the owning team. |
+| 3 | Owning team | Its response plan picks up the incident. It confirms the root cause, proposes the fix in its own resource group for approval, verifies recovery, and sets `assignment_group` back to `Caldova Platform SRE`. |
+| 4 | Platform | Verifies recovery end to end from gateway and Orders telemetry, posts the final root cause, and resolves. |
 
-An agent supports one incident platform at a time, so this replaces any existing incident-platform configuration on `caldova-platform-sre`. Use a dedicated least-privilege ServiceNow API account for a persistent environment rather than an administrator account.
+Each fix runs in the owning agent's own conversation with its own approvals, so agent-to-agent calls stay read-only. An agent supports one incident platform at a time, so enabling ServiceNow replaces any existing incident-platform configuration on that agent. Use a dedicated least-privilege ServiceNow API account for a persistent environment rather than an administrator account.
 
 ## Validation
 
