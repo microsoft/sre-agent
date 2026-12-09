@@ -10,7 +10,7 @@ The Bicep template deploys each entry as a `Microsoft.App/agents/connectors` res
 
 | Field | Value | Notes |
 |---|---|---|
-| `dataConnectorType` | Managed connector name, e.g. `Teams` or `Outlook` | See the [full list of currently supported managed connectors](https://sre.azure.com/docs/reference/api-reference#managed-connector-types). |
+| `dataConnectorType` | Managed connector name, e.g. `Teams` or `Outlook` | |
 | `dataSource` | Not required for managed connectors. | |
 | `extendedProperties.connectionParameterValueSet` | `{ "name": "oauthDelegated", "values": {} }` | Required for Outlook. Teams has no parameter sets, so leave it out. |
 | `extendedProperties.selectedTools` | `["GetEmailsV3"]` | Optional. Enables the named Outlook operation. |
@@ -44,4 +44,3 @@ Redeploying updates the connector definition. Sign in again in the portal if the
 
 - [Deploy with Bicep (Teams)](https://sre.azure.com/docs/tutorials/connectors/setup-teams-connector#deploy-with-bicep)
 - [Deploy with Bicep (Outlook)](https://sre.azure.com/docs/tutorials/connectors/setup-outlook-connector#deploy-with-bicep)
-- [Managed connector types](https://sre.azure.com/docs/reference/api-reference#managed-connector-types)
