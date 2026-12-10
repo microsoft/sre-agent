@@ -1,0 +1,18 @@
+{
+  "_description": "Required additions to an existing agent. No agent identity, model, mode, or incident platform changes.",
+  "_scenario": "servicenow-extensibility",
+  "allowAdditionalResources": true,
+  "connectors": [
+    { "name": "ServiceNow-Extended", "type": "Mcp" }
+  ],
+  "skills": ["servicenow-extended"],
+  "skillDetails": [
+    {
+      "name": "servicenow-extended",
+      "tools": [],
+      "requireDescription": true,
+      "requireContent": true
+    }
+  ],
+  "hooks": ["servicenow-write-guard"]
+}
