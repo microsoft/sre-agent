@@ -95,6 +95,26 @@ param usePrivateDnsResolution bool = false
 // Each toggle synthesizes a single connector / hook / prompt entry
 // and merges it with the matching advanced array further down.
 
+// ── Agent-to-agent communication ──
+@description('Optional. Enable incoming or outgoing A2A connections. Configure connections post-deploy with a2a.json.')
+param enableA2A bool = false
+
+// ── Microsoft Entra Agent ID + Agent 365 user ──
+@description('Optional. Provision a Microsoft Entra Agent ID and its Agent 365 user for native Teams integration. Disabled by default. Review Agent 365 data handling before enabling.')
+param enableAgent365Identity bool = false
+@description('Conditional. Agent ID name. Defaults to <agentName>-agent-identity.')
+param agentIdentityName string = ''
+@description('Conditional. Sponsor user or supported group object ID. Required when enableAgent365Identity=true.')
+param agentIdentitySponsorObjectId string = ''
+@description('Conditional. Microsoft Entra tenant ID. Defaults to the deployment tenant.')
+param agentIdentityTenantId string = ''
+@description('Conditional. User name portion of the Agent 365 user principal name. Defaults to <agentName>-a365.')
+param agentUserName string = ''
+@description('Conditional. Domain portion of the Agent 365 user principal name. Required when enableAgent365Identity=true.')
+param agentUserDomain string = ''
+@description('Conditional. Agent 365 user display name. Defaults to the agent name.')
+param agentUserDisplayName string = ''
+
 // ── Connector: Application Insights ──
 @description('Optional. Enable an Application Insights connector. Requires appInsightsResourceId + appInsightsAppId.')
 param enableAppInsightsConnector bool = false
@@ -119,8 +139,7 @@ param azureMonitorLookbackDays int = 7
 @description('Optional. Enable a daily 8am health summary scheduled task.')
 param enableDailyHealthCheckTask bool = false
 
-// ── Hook: deny destructive tools on prod resources ──
-@description('Optional. Enable a PreToolUse hook that denies delete_*/remove_* tools when the target name contains "prod"/"prd".')
+@description('Deprecated. The assembler converts it to the deny-prod-deletes data-plane hook; apply-extras deploys it. Direct Bicep deployment alone does not install hooks.')
 param enableDenyProdDeletesHook bool = false
 
 // ── Common prompt: safety rules ──
@@ -155,7 +174,7 @@ param incidentFilters array = []
 @description('Optional. Connector definitions for any kind not covered by toggles above (kusto, mcp, github, azuredevops, servicenow, pagerduty, grafana, and managed connectors such as Teams and Outlook) or to override a toggle-generated entry. Teams and Outlook connectors use OAuth and require one-time sign-in in the portal after deployment.')
 param connectors array = []
 
-@description('Optional. Hook definitions for any handler beyond the toggles above (additional PreToolUse/Start/Stop entries).')
+@description('Deprecated compatibility parameter. Entries are only returned by pendingHooks, not deployed. Use config/hooks and apply-extras.sh.')
 param hooks array = []
 
 @description('Optional. Common prompt definitions for any prompt beyond the toggles above.')
@@ -197,6 +216,14 @@ module core './agent-core.bicep' = {
     defaultModelProvider: defaultModelProvider
     defaultModelName: defaultModelName
     tags: tags
+    enableA2A: enableA2A
+    enableAgent365Identity: enableAgent365Identity
+    agentIdentityName: agentIdentityName
+    agentIdentitySponsorObjectId: agentIdentitySponsorObjectId
+    agentIdentityTenantId: agentIdentityTenantId
+    agentUserName: agentUserName
+    agentUserDomain: agentUserDomain
+    agentUserDisplayName: agentUserDisplayName
     existingManagedIdentityId: existingManagedIdentityId
     existingAgentAppInsightsId: existingAgentAppInsightsId
     skipRoleAssignments: skipRoleAssignments
@@ -262,9 +289,11 @@ output lawId string = core.outputs.lawId
 output agentPortalUrl string = 'https://sre.azure.com/#/agent/${subscription().subscriptionId}/${agentResourceGroupName}/${agentName}'
 output resourceGroupPortalUrl string = 'https://portal.azure.com/#@/resource/subscriptions/${subscription().subscriptionId}/resourceGroups/${agentResourceGroupName}/overview'
 
-// hooks/commonPrompts/pluginConfigs aren't ARM-exposed at 2025-05-01-preview.
+// Hooks are supplied in config/hooks and applied by apply-extras.sh.
+// commonPrompts/pluginConfigs aren't ARM-exposed at 2025-05-01-preview.
 // Apply post-deploy with apply-extras.sh.
-output pendingHooks         array = extensions.outputs.pendingHooks
+@description('Deprecated compatibility output. Returned entries are not deployed hooks.')
+output pendingHooks array = extensions.outputs.pendingHooks
 output pendingPluginConfigs array = extensions.outputs.pendingPluginConfigs
 
 // Emit only the resource name, not the credential-bearing callback URL.

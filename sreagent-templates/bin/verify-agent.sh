@@ -6,6 +6,7 @@
 #
 # Queries ARM + data-plane APIs and prints a pass/fail table.
 # If --expected is given, compares counts against the config directory.
+# PreToolUse hook matchers must match at least one enabled tool.
 
 set -uo pipefail
 
@@ -64,6 +65,9 @@ if [[ -z "$ENDPOINT" || "$ENDPOINT" == "null" ]]; then
 fi
 
 TOKEN=$(az account get-access-token --resource https://azuresre.dev --query accessToken -o tsv 2>/dev/null)
+if [[ -z "$TOKEN" ]]; then
+  TOKEN=$(az account get-access-token --resource 59f0a04a-b322-4310-adc9-39ac41e9631e --query accessToken -o tsv 2>/dev/null)
+fi
 if [[ -z "$TOKEN" ]]; then
   echo "FAIL: Could not get data-plane token"
   exit 1
@@ -148,6 +152,19 @@ check "Upgrade channel" "$(echo "$PROPS" | jq -r '.upgradeChannel')" "$(exp '.ag
 check "Model provider" "$(echo "$PROPS" | jq -r '.modelProvider')" "$(exp '.agent.defaultModelProvider')"
 check "Incident platform" "$(echo "$PROPS" | jq -r '.incidentPlatform')" "$(exp '.agent.incidentPlatform')"
 
+# ── Agent-to-agent connections ──
+if [[ -n "$EXPECTED_CONFIG" && $(echo "$EXPECTED_CONFIG" | jq 'has("a2a-incoming") or has("a2a-outgoing")') == "true" ]]; then
+  A2A_INCOMING=$(dp_get "/api/v2/a2a/incoming-connections")
+  A2A_OUTGOING=$(dp_get "/api/v2/a2a/outgoing-connections")
+  A2A_INCOMING_CT=$(echo "$A2A_INCOMING" | jq '(.value // []) | length' 2>/dev/null || echo 0)
+  A2A_OUTGOING_CT=$(echo "$A2A_OUTGOING" | jq 'if type == "array" then length else 0 end' 2>/dev/null || echo 0)
+  A2A_OUTGOING_HEALTHY=$(echo "$A2A_OUTGOING" | jq '[.[] | select(.enabled == true and .discovery.fetchedAt != null and .discovery.lastError == null)] | length' 2>/dev/null || echo 0)
+  check "A2A enabled" "$(echo "$PROPS" | jq -r '.experimentalSettings | split(",") | index("EnableA2A") != null')" "true"
+  check "A2A incoming" "$A2A_INCOMING_CT" "$(exp '."a2a-incoming"')"
+  check "A2A outgoing" "$A2A_OUTGOING_CT" "$(exp '."a2a-outgoing"')"
+  check "A2A outgoing healthy" "$A2A_OUTGOING_HEALTHY" "$(exp '."a2a-outgoing"')"
+fi
+
 # ── Connectors (ARM) ──
 CONNECTORS=$(arm_get "/DataConnectors")
 CONN_CT=$(echo "$CONNECTORS" | jq '[.value[] | select((.properties.dataConnectorType // "") | startswith("Knowledge") | not)] | length')
@@ -230,13 +247,56 @@ check "Subagents" "$SA_CT" "$EXP_SA_CT" "$COLLECTION_COUNT_MODE"
 [[ -n "$EXP_SA_NAMES" ]] && check "Subagent names" "$SA_NAMES" "$EXP_SA_NAMES" "$COLLECTION_NAME_MODE" || RESULTS="${RESULTS}\n  Subagent names|${SA_NAMES}|—|"
 
 # ── Hooks ──
-HOOKS=$(dp_get "/api/v2/extendedAgent/hooks")
+if ! HOOKS=$(curl -fsS --connect-timeout 10 --max-time 60 \
+  "$ENDPOINT/api/v2/extendedAgent/hooks" -H "Authorization: Bearer ${TOKEN}"); then
+  echo "FAIL: Could not read deployed hooks" >&2
+  exit 1
+fi
+if ! echo "$HOOKS" | jq -e '
+  (.value // .) | type == "array" and
+  all(.[]; (.name | type == "string") and (.properties.eventType | type == "string"))
+' >/dev/null; then
+  echo "FAIL: Expected a deployed hook array with names and event types" >&2
+  exit 1
+fi
 HOOK_CT=$(echo "$HOOKS" | jq '.value // . | if type == "array" then length else 0 end' 2>/dev/null || echo 0)
 HOOK_NAMES=$(echo "$HOOKS" | jq -r '(.value // .)[].name' 2>/dev/null | sort | tr '\n' ', ' | sed 's/,$//')
 EXP_HOOK_CT=$(exp '.hooks | length' "-")
 EXP_HOOK_NAMES=$(exp_list '.hooks')
 check "Hooks" "$HOOK_CT" "$EXP_HOOK_CT" "$COLLECTION_COUNT_MODE"
 [[ -n "$EXP_HOOK_NAMES" ]] && check "Hook names" "$HOOK_NAMES" "$EXP_HOOK_NAMES" "$COLLECTION_NAME_MODE" || RESULTS="${RESULTS}\n  Hook names|${HOOK_NAMES}|—|"
+
+# The runtime parses event types case-insensitively; normalize before selecting.
+PRETOOL_HOOKS=$(echo "$HOOKS" | jq -c '(.value // .)[] | select((.properties.eventType | gsub("^\\s+|\\s+$"; "") | ascii_downcase) == "pretooluse")')
+if [[ -n "$PRETOOL_HOOKS" ]]; then
+  if ! TOOLS=$(curl -fsS --connect-timeout 10 --max-time 60 \
+    "$ENDPOINT/api/v2/agent/tools" -H "Authorization: Bearer ${TOKEN}"); then
+    echo "FAIL: Could not read the Agent tool inventory" >&2
+    exit 1
+  fi
+  if ! echo "$TOOLS" | jq -e '
+    (.data | type == "array") and
+    all(.data[]; (.name | type == "string" and length > 0) and (.enabled | type == "boolean"))
+  ' >/dev/null; then
+    echo "FAIL: Expected the Agent tool inventory with data[].name and data[].enabled" >&2
+    exit 1
+  fi
+  while IFS= read -r hook; do
+    hook_name=$(echo "$hook" | jq -r '.name')
+    matcher=$(echo "$hook" | jq -r '.properties.hook.matcher // empty')
+    if ! echo "$hook" | jq -e '.properties.hook.matcher | type == "string"' >/dev/null; then
+      matched="invalid matcher"
+    elif [[ -z "${matcher//[[:space:]]/}" ]]; then
+      matched="missing matcher"
+    elif ! matched=$(echo "$TOOLS" | jq --arg matcher "$matcher" '
+      [.data[] | select(.enabled) |
+        select(if $matcher == "*" then true else (.name | test("^(" + $matcher + ")$")) end)] | length
+    '); then
+      matched="invalid matcher"
+    fi
+    check "Hook matcher (${hook_name})" "$matched" "1" "minimum"
+  done <<< "$PRETOOL_HOOKS"
+fi
 
 # ── Common Prompts ──
 PROMPTS=$(dp_get "/api/v2/extendedAgent/commonprompts")

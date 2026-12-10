@@ -188,7 +188,7 @@ print(json.dumps(data))
 
         $result = @($result, $items) -join "`n" | Invoke-Jq -Compact -Slurp -Filter 'add // []'
     }
-    return $result
+    return ($result | Invoke-Jq -Compact -Filter '[.[] | select((if has("enabled") then .enabled else true end) == true) | del(.enabled)]')
 }
 
 # ── Helper: substitute env vars in connector JSON ──
@@ -245,6 +245,26 @@ $monthlyLimit   = $agentJson | Invoke-Jq -Raw -Filter '.monthlyAgentUnitLimit //
 $tags           = $agentJson | Invoke-Jq -Compact -Filter '.tags // {}'
 $existingUami   = $agentJson | Invoke-Jq -Raw -Filter '.existingUamiId // empty'
 $existingAi     = $agentJson | Invoke-Jq -Raw -Filter '.existingAgentAppInsightsId // empty'
+$agent365EnabledText = $agentJson | Invoke-Jq -Raw -Filter '.agent365.enabled // false'
+$agentIdentityName = $agentJson | Invoke-Jq -Raw -Filter '.agent365.identityName // empty'
+$agentIdentitySponsor = $agentJson | Invoke-Jq -Raw -Filter '.agent365.sponsorObjectId // empty'
+$agentIdentityTenant = $agentJson | Invoke-Jq -Raw -Filter '.agent365.tenantId // empty'
+$agentUserName = $agentJson | Invoke-Jq -Raw -Filter '.agent365.agentUser.userName // empty'
+$agentUserDomain = $agentJson | Invoke-Jq -Raw -Filter '.agent365.agentUser.domain // empty'
+$agentUserDisplayName = $agentJson | Invoke-Jq -Raw -Filter '.agent365.agentUser.displayName // empty'
+
+if ($agent365EnabledText -notin @('true', 'false')) {
+    throw 'agent365.enabled must be true or false.'
+}
+$agent365Enabled = $agent365EnabledText -eq 'true'
+if ($agent365Enabled) {
+    $missing = @()
+    if ([string]::IsNullOrWhiteSpace($agentIdentitySponsor)) { $missing += 'agent365.sponsorObjectId' }
+    if ([string]::IsNullOrWhiteSpace($agentUserDomain)) { $missing += 'agent365.agentUser.domain' }
+    if ($missing.Count -gt 0) {
+        throw "Agent 365 identity provisioning requires: $($missing -join ', ')"
+    }
+}
 
 Write-Log "Agent: $agentName ($agentLoc, $agentRg)"
 
@@ -336,6 +356,21 @@ $tools = Collect-Config 'tools'
 Write-Log "tools: $($tools | jq 'length')"
 
 $hooks = Collect-Config 'hooks'
+if (($toggles | Invoke-Jq -Raw -Filter '.enableDenyProdDeletesHook == true') -eq 'true') {
+    $hasProdDeleteHook = $hooks | Invoke-Jq -Raw -Filter 'any(.[]; (.metadata.name // .name) == "deny-prod-deletes")'
+    if ($hasProdDeleteHook -ne 'true') {
+        $defaultHookPath = Join-Path $PSScriptRoot 'defaults/hooks/deny-prod-deletes.yaml'
+        $defaultHook = & $Python -c 'import json,sys,yaml; print(json.dumps(yaml.safe_load(open(sys.argv[1], encoding=''utf-8''))))' $defaultHookPath
+        if ($LASTEXITCODE -ne 0 -or -not $defaultHook) {
+            throw "Could not read the default production-deletion hook: $defaultHookPath"
+        }
+        $defaultHookJson = Get-AssemblyTempPath
+        Set-Content -LiteralPath $defaultHookJson -Value $defaultHook -NoNewline -Encoding utf8
+        $hooks = $hooks | Invoke-Jq -Compact -Filter '. + [$hook[0]]' -ExtraArgs @('--slurpfile', 'hook', $defaultHookJson)
+        Remove-Item -LiteralPath $defaultHookJson
+        Write-Log 'enableDenyProdDeletesHook is deprecated; added config hook deny-prod-deletes from defaults. Move it to config/hooks.'
+    }
+}
 Write-Log "hooks: $($hooks | jq 'length')"
 
 $rawPrompts    = Collect-Config 'common-prompts'
@@ -365,6 +400,17 @@ $toolPermissionsFile = Join-Path $ConfigDir 'tool-permissions.json'
 if (Test-Path $toolPermissionsFile -PathType Leaf) {
     $toolPermissions = Get-Content $toolPermissionsFile -Raw
     Write-Log 'tool-permissions: loaded'
+}
+
+$a2a = '{"incoming":[],"outgoing":[]}'
+$a2aFile = Join-Path $ConfigDir 'a2a.json'
+if (Test-Path $a2aFile -PathType Leaf) {
+    $a2a = Resolve-EnvVars (Get-Content $a2aFile -Raw)
+    $validA2a = $a2a | jq -e 'type == "object" and ((.incoming // []) | type == "array") and ((.outgoing // []) | type == "array")' 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        throw "$a2aFile must contain incoming and outgoing arrays"
+    }
+    Write-Log "a2a: $($a2a | jq '((.incoming // []) | length) + ((.outgoing // []) | length)') connection(s)"
 }
 
 $connectorV2 = Collect-Config 'connectorv2'
@@ -531,6 +577,13 @@ $paramsObj = [ordered]@{
         'tags'                        = @{ value = (Ensure-Obj $tagsObj) }
         'existingManagedIdentityId'   = @{ value = $existingUami }
         'existingAgentAppInsightsId'  = @{ value = $existingAi }
+        'enableAgent365Identity'      = @{ value = $agent365Enabled }
+        'agentIdentityName'           = @{ value = $agentIdentityName }
+        'agentIdentitySponsorObjectId'= @{ value = $agentIdentitySponsor }
+        'agentIdentityTenantId'       = @{ value = $agentIdentityTenant }
+        'agentUserName'               = @{ value = $agentUserName }
+        'agentUserDomain'             = @{ value = $agentUserDomain }
+        'agentUserDisplayName'        = @{ value = $agentUserDisplayName }
         'enableAppInsightsConnector'  = @{ value = [bool](Get-Prop $ctogObj    'enableAppInsightsConnector'  $false) }
         'appInsightsResourceId'       = @{ value = [string](Get-Prop $ctogObj  'appInsightsResourceId'       '') }
         'appInsightsAppId'            = @{ value = [string](Get-Prop $ctogObj  'appInsightsAppId'            '') }
@@ -541,6 +594,7 @@ $paramsObj = [ordered]@{
         'enableDailyHealthCheckTask'  = @{ value = [bool](Get-Prop $togglesObj 'enableDailyHealthCheckTask'  $false) }
         'enableDenyProdDeletesHook'   = @{ value = [bool](Get-Prop $togglesObj 'enableDenyProdDeletesHook'   $false) }
         'enableSafetyRulesPrompt'     = @{ value = [bool](Get-Prop $togglesObj 'enableSafetyRulesPrompt'     $false) }
+        'enableA2A'                   = @{ value = [bool](Get-Prop $togglesObj 'enableA2A'                    $false) }
         'enableWebhookBridge'         = @{ value = [bool](Get-Prop $togglesObj 'enableWebhookBridge'         $false) }
         'webhookBridgeTriggerUrl'     = @{ value = [string](Get-Prop $togglesObj 'webhookBridgeTriggerUrl'   '') }
         'connectors'                  = @{ value = $bicepConnectors }
@@ -575,6 +629,7 @@ $knowledgeItemsArr    = @(($knowledgeItems    | ConvertFrom-Json -ErrorAction Si
 $synthKnowledgeArr    = @(($synthKnowledge    | ConvertFrom-Json -ErrorAction SilentlyContinue))
 $repoInstructionsArr  = @(($repoInstructions  | ConvertFrom-Json -ErrorAction SilentlyContinue))
 $toolPermissionsObj   = ($toolPermissions     | ConvertFrom-Json -ErrorAction SilentlyContinue)
+$a2aObj               = ($a2a                 | ConvertFrom-Json -ErrorAction Stop)
 $connectorV2Arr       = @(($connectorV2       | ConvertFrom-Json -ErrorAction SilentlyContinue))
 $marketplacesArr      = @(($marketplaces      | ConvertFrom-Json -ErrorAction SilentlyContinue))
 $installationsArr     = @(($installations     | ConvertFrom-Json -ErrorAction SilentlyContinue))
@@ -615,6 +670,7 @@ $extrasObj = [ordered]@{
     synthesizedKnowledgeDir = $synthKnowledgeDir
     repoInstructions       = $repoInstructionsArr
     toolPermissions        = (Ensure-Obj $toolPermissionsObj)
+    a2a                    = (Ensure-Obj $a2aObj)
     connectorV2            = $connectorV2Arr
     plugins                = [ordered]@{
         marketplaces  = $marketplacesArr

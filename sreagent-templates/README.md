@@ -112,8 +112,46 @@ pwsh -NoProfile -File tests/Test-WebhookCredentials.ps1
 | [pagerduty-law-vmcosmos](recipes/pagerduty-law-vmcosmos/) | PagerDuty | VM + CosmosDB + HTTP error investigation with knowledge files and skills |
 | [dynatrace-mcp](recipes/dynatrace-mcp/) | Dynatrace | Dynatrace MCP connector for investigating application errors |
 | [minimal](recipes/minimal/) | (none) | Minimal agent — just infra + RBAC, add your own connectors and skills |
+| [caldova-platform-azmon-lawappinsights-a2a](recipes/caldova-platform-azmon-lawappinsights-a2a/) | Azure Monitor + Log Analytics + Application Insights + A2A | Shared-platform agent with one-level delegation to the two Caldova application teams |
+| [caldova-orders-azmon-lawappinsights-a2a](recipes/caldova-orders-azmon-lawappinsights-a2a/) | Azure Monitor + Log Analytics + Application Insights + A2A | Prescription Orders team agent accepting only the Caldova platform caller |
+| [caldova-medication-risk-azmon-lawappinsights-a2a](recipes/caldova-medication-risk-azmon-lawappinsights-a2a/) | Azure Monitor + Log Analytics + Application Insights + A2A | Medication Risk team agent accepting only the Caldova platform caller |
 
 Each recipe README has the full parameter list, example values, and post-deploy steps.
+
+### A2A connections
+
+An A2A-enabled recipe sets `toggles.enableA2A` in `agent.json` and declares connections in `a2a.json`. Incoming entries identify an allowed caller agent; outgoing entries identify a target agent. `assemble-agent.sh` includes the declarations in the extras file, and `apply-extras.sh` resolves identities and endpoints, applies the connections idempotently, and verifies authenticated agent-card discovery.
+
+Each incoming caller expands to allowlist entries for its system-assigned and user-assigned identities. The deployment also grants both identities the target-scoped `SRE Agent Agent-to-Agent Caller` and `SRE Agent Standard User` roles required by the current A2A agent-card contract. For managed-identity outgoing connections, `identity: null` resolves to the source agent's UAMI by client ID.
+
+```json
+{
+  "incoming": [
+    {
+      "caller": {
+        "resourceGroup": "rg-agents",
+        "name": "platform-sre"
+      },
+      "handler": "meta_agent",
+      "enabled": true
+    }
+  ],
+  "outgoing": [
+    {
+      "name": "orders-sre",
+      "target": {
+        "resourceGroup": "rg-agents",
+        "name": "orders-sre"
+      },
+      "enabled": true,
+      "authentication": {
+        "kind": "managedIdentity",
+        "identity": null
+      }
+    }
+  ]
+}
+```
 
 > **Want a recipe for a different platform?** [Open a recipe request](https://github.com/microsoft/sre-agent/issues/new?template=recipe_request.md).
 
@@ -253,6 +291,76 @@ Recipe-specific env vars:
 |---|---|
 | pagerduty | `PAGERDUTY_API_KEY` |
 | dynatrace | `DT_TENANT`, `DT_TOKEN`, `GITHUB_REPO` |
+
+## Updating Governance Hooks
+
+Hooks require Python 3 and use `failMode: block`. CLI policies inspect
+`tool_input.command`; named built-in tools are matched by `tool_name`.
+`deny-prod-deletes` denies delete/remove operations whose input contains
+`prod`/`prd`. Restart/scale approval and VM/NSG approval are separate
+`ask` policies. Production names use substring matching, so `product-dev`
+also matches; adapt the naming rule for your environment.
+Each approval hook evaluates the same production-removal rule before asking,
+so denial does not depend on the ordering of these recipe hooks. This does not
+change the platform's behavior for other customer-defined hooks.
+Capacity updates (`sku.capacity`, nodepool count limits, worker counts and
+replica patches) also request approval. This heuristic checks only the command,
+not unrelated input fields. VM/VMSS writes still require review under the VM
+policy even when they only update tags.
+
+Built-in matchers use case-sensitive naming patterns rather than an enumerated
+tool list: restart/scaling names, NSG modification names in the VM policy, and
+`(?:APIM)?RemoveNSGRule.*` for production removal. The scripts use the same
+patterns. New names following those conventions are covered automatically;
+names outside them (for example `RecycleApplication`) are not. The two CLI
+entry points remain explicit because their command arguments determine the action.
+
+AWS checks ordinary tools' names, not their arguments: a name is destructive when
+its operation starts with a destructive verb (including `batch-delete-*`) or any
+snake_case, kebab-case or PascalCase word is one (`delete_bucket`,
+`cloud_formation_delete_stack`, `s3-delete-object`). Generic forwarding tools
+(`call_aws`, `run_script`, ...,
+including proxy-prefixed names such as `aws___call_aws`) are parsed for
+`aws <service> <operation>` in top-level string arguments: recognized destructive
+operations are denied and every other forwarded request asks for approval.
+Nested `request` commands are not parsed and therefore require approval.
+Ordinary single-component names such as `recommend` are checked as an operation
+name rather than rejected for their format.
+
+Check `/api/v2/agent/tools` for actual enabled names. These examples cover only
+the naming patterns and recognized commands, not every execution path or complete
+shell syntax. Keep least-privilege resource permissions and verify live
+approval behavior before relying on the policies.
+
+Existing Agents do not update automatically. Update your own hook YAML,
+then reapply and verify (PowerShell equivalents are also available).
+Use `apply-extras.sh` directly or `bin/deploy.sh --force` to explicitly reapply
+the configuration (`Apply-Extras.ps1` or `Deploy-Agent.ps1 -Force` in PowerShell):
+
+```bash
+bash bicep/apply-extras.sh "$SUB" "$RG" "$AGENT" /path/to/updated-agent-config
+bash bin/verify-agent.sh "$SUB" "$RG" "$AGENT" --expected /path/to/updated-agent-config
+```
+
+Confirm successful data-plane application; a skipped upload is not an update.
+Bicep retains `hooks`, `enableDenyProdDeletesHook` and `pendingHooks` as deprecated
+compatibility interfaces. `pendingHooks` only returns the caller's entries.
+Direct Bicep deployment alone
+does not install hooks or convert `enableDenyProdDeletesHook`. Direct Bicep
+callers must put the hook in `config/hooks` and then run apply-extras.
+The assemblers translate an enabled legacy toggle
+into the default `deny-prod-deletes` hook in extras unless a same-name hook
+already exists; customer definitions take precedence. Apply the assembled
+extras through `apply-extras.sh` or `Apply-Extras.ps1`. Deployment change
+detection compares these assembled hook definitions, including matcher, type
+and normalized script content, so an added default or changed same-name hook
+requires deployment. Fields omitted locally are compared with the data-plane
+defaults, so removing a field (for example `maxRejections`) is also an update.
+Identical definitions do not require redeployment. If deployed hooks cannot be
+read (for example, no data-plane access), configured hooks are reported for
+reapplication and deployment continues; configurations without hooks are unaffected by the
+unavailable hook comparison.
+The toggle has no effect until the assembled extras are actually applied.
 
 ## PowerShell
 

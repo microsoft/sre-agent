@@ -1,0 +1,18 @@
+enabled: "{{enableServiceNow:bool}}"
+metadata:
+  name: caldova-servicenow-medication-risk
+spec:
+  incidentPlatform: ServiceNow
+  isEnabled: true
+  assignmentGroups:
+  - "{{snowAssignmentGroup}}"
+  priorities:
+  - "1"
+  - "2"
+  - "3"
+  - "4"
+  handlingAgent: servicenow-medication-risk-responder
+  agentMode: Review
+  maxAutomatedInvestigationAttempts: 3
+  mergeEnabled: true
+  mergeWindowHours: 1
