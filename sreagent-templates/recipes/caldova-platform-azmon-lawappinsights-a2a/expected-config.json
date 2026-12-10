@@ -1,0 +1,26 @@
+{
+  "agent": true,
+  "connectors": 3,
+  "skills": 0,
+  "subagents": "{{enableServiceNow:count}}",
+  "hooks": 1,
+  "common-prompts": 0,
+  "repos": [],
+  "incident-filters": "{{enableServiceNow:count}}",
+  "incident-platforms": "{{enableServiceNow:count}}",
+  "a2a-incoming": 0,
+  "a2a-outgoing": 2,
+  "toolPermissions": {
+    "allow": [
+      "RunAzCliReadCommands"
+    ],
+    "ask": [
+      "RunAzCliWriteCommands"
+    ],
+    "deny": [
+      "RunAzCliWriteCommands(*caldova-pharmacy-showcase-orders-rg*)",
+      "RunAzCliWriteCommands(*caldova-pharmacy-showcase-risk-rg*)"
+    ]
+  },
+  "strictVerification": true
+}

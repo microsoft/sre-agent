@@ -135,6 +135,13 @@ $jqFilter = @'
   tags:                          (.parameters.tags.value // {}),
   existing_managed_identity_id:  (.parameters.existingManagedIdentityId.value // ""),
   existing_agent_app_insights_id:(.parameters.existingAgentAppInsightsId.value // ""),
+  enable_agent365_identity:       (.parameters.enableAgent365Identity.value // false),
+  agent_identity_name:            (.parameters.agentIdentityName.value // ""),
+  agent_identity_sponsor_object_id:(.parameters.agentIdentitySponsorObjectId.value // ""),
+  agent_identity_tenant_id:       (.parameters.agentIdentityTenantId.value // ""),
+  agent_user_name:                (.parameters.agentUserName.value // ""),
+  agent_user_domain:              (.parameters.agentUserDomain.value // ""),
+  agent_user_display_name:        (.parameters.agentUserDisplayName.value // ""),
 
   enable_app_insights_connector: (.parameters.enableAppInsightsConnector.value // false),
   app_insights_resource_id:      (.parameters.appInsightsResourceId.value // ""),

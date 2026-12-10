@@ -1,0 +1,22 @@
+enabled: "{{enableServiceNow:bool}}"
+metadata:
+  name: servicenow-orders-responder
+spec:
+  instructions: subagents/servicenow-orders-responder.instructions.md
+  handoffDescription: Mitigates ServiceNow incidents handed to the Caldova Orders SRE assignment group.
+  tools:
+  - SearchMemory
+  - RunAzCliReadCommands
+  - RunAzCliWriteCommands
+  - SearchServiceNowIncidents
+  - AcknowledgeServiceNowIncident
+  - GetServiceNowIncident
+  - GetServiceNowIncidentJournal
+  - ListServiceNowIncidentAttachments
+  - DownloadServiceNowIncidentAttachment
+  - PostServiceNowDiscussionEntry
+  - UpdateServiceNowIncident
+  - ResolveServiceNowIncident
+  agentType: Autonomous
+  temperature: 0.2
+  handoffs: []

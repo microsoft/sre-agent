@@ -112,11 +112,49 @@ pwsh -NoProfile -File tests/Test-WebhookCredentials.ps1
 | [pagerduty-law-vmcosmos](recipes/pagerduty-law-vmcosmos/) | PagerDuty | VM + CosmosDB + HTTP error investigation with knowledge files and skills |
 | [dynatrace-mcp](recipes/dynatrace-mcp/) | Dynatrace | Dynatrace MCP connector for investigating application errors |
 | [minimal](recipes/minimal/) | (none) | Minimal agent — just infra + RBAC, add your own connectors and skills |
+| [caldova-platform-azmon-lawappinsights-a2a](recipes/caldova-platform-azmon-lawappinsights-a2a/) | Azure Monitor + Log Analytics + Application Insights + A2A | Shared-platform agent with one-level delegation to the two Caldova application teams |
+| [caldova-orders-azmon-lawappinsights-a2a](recipes/caldova-orders-azmon-lawappinsights-a2a/) | Azure Monitor + Log Analytics + Application Insights + A2A | Prescription Orders team agent accepting only the Caldova platform caller |
+| [caldova-medication-risk-azmon-lawappinsights-a2a](recipes/caldova-medication-risk-azmon-lawappinsights-a2a/) | Azure Monitor + Log Analytics + Application Insights + A2A | Medication Risk team agent accepting only the Caldova platform caller |
 | [servicenow-extensibility](recipes/servicenow-extensibility/) | ServiceNow | Self-contained add-on for an existing agent: OAuth MCP connector, skill, and generic write guard |
 
 Each recipe README has the full parameter list, example values, and post-deploy steps.
 
 **Existing-agent add-on:** `servicenow-extensibility` uses its own PowerShell deployment script, not `new-agent.sh`, `add-recipe.sh`, or the shared deploy backends. It leaves the existing agent configuration in place.
+
+### A2A connections
+
+An A2A-enabled recipe sets `toggles.enableA2A` in `agent.json` and declares connections in `a2a.json`. Incoming entries identify an allowed caller agent; outgoing entries identify a target agent. `assemble-agent.sh` includes the declarations in the extras file, and `apply-extras.sh` resolves identities and endpoints, applies the connections idempotently, and verifies authenticated agent-card discovery.
+
+Each incoming caller expands to allowlist entries for its system-assigned and user-assigned identities. The deployment also grants both identities the target-scoped `SRE Agent Agent-to-Agent Caller` and `SRE Agent Standard User` roles required by the current A2A agent-card contract. For managed-identity outgoing connections, `identity: null` resolves to the source agent's UAMI by client ID.
+
+```json
+{
+  "incoming": [
+    {
+      "caller": {
+        "resourceGroup": "rg-agents",
+        "name": "platform-sre"
+      },
+      "handler": "meta_agent",
+      "enabled": true
+    }
+  ],
+  "outgoing": [
+    {
+      "name": "orders-sre",
+      "target": {
+        "resourceGroup": "rg-agents",
+        "name": "orders-sre"
+      },
+      "enabled": true,
+      "authentication": {
+        "kind": "managedIdentity",
+        "identity": null
+      }
+    }
+  ]
+}
+```
 
 > **Want a recipe for a different platform?** [Open a recipe request](https://github.com/microsoft/sre-agent/issues/new?template=recipe_request.md).
 

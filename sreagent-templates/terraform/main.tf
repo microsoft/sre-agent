@@ -77,6 +77,13 @@ locals {
   all_connectors = concat(local.toggle_connectors, var.connectors)
 }
 
+locals {
+  effective_agent_identity_name      = var.agent_identity_name != "" ? var.agent_identity_name : "${var.agent_name}-agent-identity"
+  effective_agent_identity_tenant_id = var.agent_identity_tenant_id != "" ? var.agent_identity_tenant_id : data.azurerm_client_config.current.tenant_id
+  effective_agent_user_name          = var.agent_user_name != "" ? var.agent_user_name : "${var.agent_name}-a365"
+  effective_agent_user_display_name  = var.agent_user_display_name != "" ? var.agent_user_display_name : var.agent_name
+}
+
 # ═══════════════════════════ RESOURCE GROUP ═══════════════════
 
 resource "azurerm_resource_group" "agent" {
@@ -132,7 +139,7 @@ data "azurerm_application_insights" "existing_ai" {
 
 resource "azapi_resource" "sre_agent" {
   schema_validation_enabled = false
-  type                      = "Microsoft.App/agents@2025-05-01-preview"
+  type                      = "Microsoft.App/agents@2026-11-01-preview"
   name                      = var.agent_name
   location                  = var.location
   parent_id                 = azurerm_resource_group.agent.id
@@ -144,7 +151,20 @@ resource "azapi_resource" "sre_agent" {
   }
 
   body = {
-    properties = {
+    properties = merge(var.enable_agent365_identity ? {
+      agentIdentities = [
+        {
+          name       = local.effective_agent_identity_name
+          sponsorIds = [var.agent_identity_sponsor_object_id]
+          tenantId   = local.effective_agent_identity_tenant_id
+          agentUser = {
+            userPrincipalName = "${local.effective_agent_user_name}@${var.agent_user_domain}"
+            mailNickname      = local.effective_agent_user_name
+            displayName       = local.effective_agent_user_display_name
+          }
+        }
+      ]
+      } : {}, {
       knowledgeGraphConfiguration = {
         identity         = local.effective_identity_id
         managedResources = [for rg in var.target_resource_groups : "/subscriptions/${data.azurerm_subscription.current.subscription_id}/resourceGroups/${rg}"]
@@ -186,6 +206,18 @@ resource "azapi_resource" "sre_agent" {
           } : null
         }
       } : null
+    })
+  }
+
+  lifecycle {
+    precondition {
+      condition     = !var.enable_agent365_identity || trimspace(var.agent_identity_sponsor_object_id) != ""
+      error_message = "agent_identity_sponsor_object_id is required when enable_agent365_identity is true."
+    }
+
+    precondition {
+      condition     = !var.enable_agent365_identity || trimspace(var.agent_user_domain) != ""
+      error_message = "agent_user_domain is required when enable_agent365_identity is true."
     }
   }
 

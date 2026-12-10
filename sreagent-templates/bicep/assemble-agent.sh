@@ -130,7 +130,7 @@ print(json.dumps(data))
       result=$(echo "$result" "$items" | jq -sc 'add // []')
     fi
   done
-  echo "$result"
+  echo "$result" | jq -c '[.[] | select((if has("enabled") then .enabled else true end) == true) | del(.enabled)]'
 }
 
 # ── Helper: substitute env vars in connector JSON ──
@@ -173,6 +173,27 @@ MONTHLY_LIMIT=$(echo "$AGENT_JSON"   | jq -r '.monthlyAgentUnitLimit // 10000')
 TAGS=$(echo "$AGENT_JSON"            | jq -c '.tags // {}')
 EXISTING_UAMI=$(echo "$AGENT_JSON"   | jq -r '.existingUamiId // ""')
 EXISTING_AI=$(echo "$AGENT_JSON"    | jq -r '.existingAgentAppInsightsId // ""')
+AGENT365_ENABLED=$(echo "$AGENT_JSON" | jq -r '.agent365.enabled // false')
+AGENT_IDENTITY_NAME=$(echo "$AGENT_JSON" | jq -r '.agent365.identityName // ""')
+AGENT_IDENTITY_SPONSOR=$(echo "$AGENT_JSON" | jq -r '.agent365.sponsorObjectId // ""')
+AGENT_IDENTITY_TENANT=$(echo "$AGENT_JSON" | jq -r '.agent365.tenantId // ""')
+AGENT_USER_NAME=$(echo "$AGENT_JSON" | jq -r '.agent365.agentUser.userName // ""')
+AGENT_USER_DOMAIN=$(echo "$AGENT_JSON" | jq -r '.agent365.agentUser.domain // ""')
+AGENT_USER_DISPLAY_NAME=$(echo "$AGENT_JSON" | jq -r '.agent365.agentUser.displayName // ""')
+
+if [[ "$AGENT365_ENABLED" != "true" && "$AGENT365_ENABLED" != "false" ]]; then
+  echo "Error: agent365.enabled must be true or false" >&2
+  exit 1
+fi
+if [[ "$AGENT365_ENABLED" == "true" ]]; then
+  missing=()
+  [[ -n "$AGENT_IDENTITY_SPONSOR" ]] || missing+=("agent365.sponsorObjectId")
+  [[ -n "$AGENT_USER_DOMAIN" ]] || missing+=("agent365.agentUser.domain")
+  if [[ ${#missing[@]} -gt 0 ]]; then
+    echo "Error: Agent 365 identity provisioning requires: ${missing[*]}" >&2
+    exit 1
+  fi
+fi
 
 # ── Network configuration ──
 NET_TYPE=$(echo "$AGENT_JSON" | jq -r '.networkConfiguration.type // "unrestricted"' | tr '[:upper:]' '[:lower:]')
@@ -279,6 +300,21 @@ if [[ -f "${DIR}/tool-permissions.json" ]]; then
   _log "tool-permissions: loaded"
 fi
 
+# A2A connections — single file with incoming/outgoing arrays
+A2A='{"incoming":[],"outgoing":[]}'
+if [[ -f "${DIR}/a2a.json" ]]; then
+  A2A=$(resolve_env_vars "$(cat "${DIR}/a2a.json")")
+  if ! echo "$A2A" | jq -e '
+    type == "object"
+    and ((.incoming // []) | type == "array")
+    and ((.outgoing // []) | type == "array")
+  ' >/dev/null; then
+    echo "Error: ${DIR}/a2a.json must contain incoming and outgoing arrays" >&2
+    exit 1
+  fi
+  _log "a2a: $(echo "$A2A" | jq '((.incoming // []) | length) + ((.outgoing // []) | length)') connection(s)"
+fi
+
 # GitHub domains (BYO App / PAT auth) — config/github-domains/*.yaml
 GITHUB_DOMAINS=$(resolve_env_vars "$(collect_config "github-domains")")
 _log "github-domains: $(echo "$GITHUB_DOMAINS" | jq 'length')"
@@ -350,6 +386,13 @@ jq -n \
   --argjson tags "$TAGS" \
   --arg existingUami "$EXISTING_UAMI" \
   --arg existingAi "$EXISTING_AI" \
+  --argjson enableAgent365 "$AGENT365_ENABLED" \
+  --arg agentIdentityName "$AGENT_IDENTITY_NAME" \
+  --arg agentIdentitySponsor "$AGENT_IDENTITY_SPONSOR" \
+  --arg agentIdentityTenant "$AGENT_IDENTITY_TENANT" \
+  --arg agentUserName "$AGENT_USER_NAME" \
+  --arg agentUserDomain "$AGENT_USER_DOMAIN" \
+  --arg agentUserDisplayName "$AGENT_USER_DISPLAY_NAME" \
   --arg vnetSubnetId "$NET_SUBNET_ID" \
   --arg egressMode "$EGRESS_MODE" \
   --argjson allowedHosts "$NET_ALLOWED_HOSTS" \
@@ -384,6 +427,13 @@ jq -n \
       "tags":                            { "value": $tags },
       "existingManagedIdentityId":     { "value": $existingUami },
       "existingAgentAppInsightsId":    { "value": $existingAi },
+      "enableAgent365Identity":        { "value": $enableAgent365 },
+      "agentIdentityName":             { "value": $agentIdentityName },
+      "agentIdentitySponsorObjectId":  { "value": $agentIdentitySponsor },
+      "agentIdentityTenantId":         { "value": $agentIdentityTenant },
+      "agentUserName":                 { "value": $agentUserName },
+      "agentUserDomain":               { "value": $agentUserDomain },
+      "agentUserDisplayName":          { "value": $agentUserDisplayName },
       "vnetSubnetId":                  { "value": $vnetSubnetId },
       "egressMode":                    { "value": $egressMode },
       "allowedHosts":                  { "value": $allowedHosts },
@@ -401,6 +451,7 @@ jq -n \
       "enableDailyHealthCheckTask":    { "value": ($toggles.enableDailyHealthCheckTask // false) },
       "enableDenyProdDeletesHook":     { "value": ($toggles.enableDenyProdDeletesHook // false) },
       "enableSafetyRulesPrompt":       { "value": ($toggles.enableSafetyRulesPrompt // false) },
+      "enableA2A":                     { "value": ($toggles.enableA2A // false) },
       "enableWebhookBridge":           { "value": ($toggles.enableWebhookBridge // false) },
       "webhookBridgeTriggerUrl":       { "value": ($toggles.webhookBridgeTriggerUrl // "") },
       "connectors":                    { "value": [$connectors[] | select(.properties.dataConnectorType != "KnowledgeFile")] },
@@ -441,6 +492,7 @@ jq -n \
   --argjson tools "$TOOLS" \
   --argjson pluginConfigs "$PLUGIN_CONFIGS" \
   --argjson toolPermissions "$TOOL_PERMISSIONS" \
+  --argjson a2a "$A2A" \
   --argjson githubDomains "$GITHUB_DOMAINS" \
   --argjson connectorV2 "$CONNECTORV2" \
   '{
@@ -466,6 +518,7 @@ jq -n \
     "tools": $tools,
     "pluginConfigs": [($pluginConfigs // [])[] | {name: (.metadata.name // .name), type: (.type // "Plugin"), tags: (.tags // []), properties: (.spec // .properties // {})}],
     "toolPermissions": $toolPermissions,
+    "a2a": $a2a,
     "githubDomains": $githubDomains,
     "connectorV2": $connectorV2
   }' > "$EXTRAS_FILE"
