@@ -174,6 +174,8 @@ TAGS=$(echo "$AGENT_JSON"            | jq -c '.tags // {}')
 EXISTING_UAMI=$(echo "$AGENT_JSON"   | jq -r '.existingUamiId // ""')
 EXISTING_AI=$(echo "$AGENT_JSON"    | jq -r '.existingAgentAppInsightsId // ""')
 AGENT365_ENABLED=$(echo "$AGENT_JSON" | jq -r '.agent365.enabled // false')
+# An unrendered recipe placeholder means the optional setting was never enabled.
+[[ "$AGENT365_ENABLED" =~ ^\{\{[^}]*:bool\}\}$ ]] && AGENT365_ENABLED=false
 AGENT_IDENTITY_NAME=$(echo "$AGENT_JSON" | jq -r '.agent365.identityName // ""')
 AGENT_IDENTITY_SPONSOR=$(echo "$AGENT_JSON" | jq -r '.agent365.sponsorObjectId // ""')
 AGENT_IDENTITY_TENANT=$(echo "$AGENT_JSON" | jq -r '.agent365.tenantId // ""')
