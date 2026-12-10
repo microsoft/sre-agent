@@ -280,7 +280,7 @@ See [examples/ci-cd/](examples/ci-cd/) for GitHub Actions and step-by-step setup
 
 ## Teams and Outlook connectors
 
-Add `Teams` and `Outlook` entries to `connectors.json`, deploy, then sign in once in the portal. See [examples/teams-outlook-connectors/](examples/teams-outlook-connectors/).
+Add managed `Teams` and `Outlook` connectors to `connectors.json`, deploy, then sign in once in the portal. The managed Teams connector is separate from the native Teams integration. See [examples/teams-outlook-connectors/](examples/teams-outlook-connectors/).
 
 ## Contributing
 

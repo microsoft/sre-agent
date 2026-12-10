@@ -94,7 +94,7 @@ The Bicep template creates a User-Assigned Managed Identity (UAMI) and grants it
 | **Target resource groups** | Automatic — Bicep grants Reader + Log Analytics Reader (+ Contributor if accessLevel=High) | During deploy |
 | **Target subscriptions** (if monitoring cross-sub) | `az role assignment create --assignee-object-id $UAMI --role Reader --scope /subscriptions/$TARGET_SUB` | After deploy |
 | **Kusto/ADX cluster** | `az kusto database add-principal` with Viewer role | After deploy |
-| **Teams / Outlook** | Not needed. Add `Teams` / `Outlook` entries to `connectors.json`, then sign in once in the portal (see [examples/teams-outlook-connectors](../examples/teams-outlook-connectors/)) | After deploy |
+| **Teams / Outlook managed connectors** | Not needed. Add `Teams` / `Outlook` entries to `connectors.json`, then sign in once in the portal. The managed Teams connector is separate from the native Teams integration (see [example](../examples/teams-outlook-connectors/)) | After deploy |
 | **ADO repos** (via MI) | Federated Identity Credential on UAMI → ADO org. Then `ADO_USE_MI=1` | After deploy |
 
 The UAMI principal ID is printed in the deploy output. To retrieve it later:

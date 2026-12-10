@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Webhook bridge lookup or deployment failures now stop Bash and PowerShell `apply-extras`, so later configuration steps do not run after a bridge failure.
 
 ### Added
-- `examples/teams-outlook-connectors/` shows how to deploy the Teams and Outlook managed connectors through `connectors.json`, followed by a one-time portal sign-in.
+- `examples/teams-outlook-connectors/` shows how to deploy the Teams and Outlook managed connectors through `connectors.json`, followed by a one-time portal sign-in. It distinguishes the managed Teams connector from the separate native Teams integration.
 
 ### Changed
 - Connector resource loops no longer serialize separate connector deployments.

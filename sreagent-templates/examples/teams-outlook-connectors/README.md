@@ -2,6 +2,8 @@
 
 This example adds the Microsoft Teams and Outlook connectors to an agent through `connectors.json`. ARM creates the connection and the connector. A user then signs in once in the portal to authorize it.
 
+The Teams connector here is a managed connector for Teams operations. It is separate from the SRE Agent's native Teams integration, which connects the agent to Teams for chat and notifications. This example does not configure the native integration.
+
 ## How it works
 
 Teams and Outlook are managed connectors. Set `dataConnectorType` to `Teams` or `Outlook` in the `connectors` array. You do not need an `api-connection` entry in `roles.yaml`.
