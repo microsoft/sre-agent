@@ -4,12 +4,14 @@
 .DESCRIPTION
     All Azure and data-plane calls are mocked. Deployment runs against an isolated
     fixture tree with a private Temp root and an unrelated sentinel.
+    Use -Mode deploy-regressions to run only the deployment cases.
 #>
 param([string]$Mode, [string]$Case, [string]$FixtureRoot)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path $PSScriptRoot -Parent
+$unicodeSkillText = "Consult the caf`u{e9} `u{2014} runbook `u{1f4d8}."
 
 if ($Mode -eq 'deploy') {
     $env:TEMP = Join-Path $FixtureRoot 'temp'
@@ -35,7 +37,33 @@ if ($Mode -eq 'deploy') {
     if ($Case -eq 'dry-run') { $options.DryRun = $true }
     if ($Case -in @('real-assembly','real-assembly-error')) { $options.DryRun = $true }
     if ($Case -eq 'what-if') { $options.WhatIf_ = $true }
-    & (Join-Path $FixtureRoot 'bin\ps\Deploy-Agent.ps1') @options
+    $deployment = Join-Path $FixtureRoot 'bin\ps\Deploy-Agent.ps1'
+    if ($IsWindows -and $Case -in @('real-assembly','real-assembly-error')) {
+        $originalInput = [Console]::InputEncoding
+        $originalOutput = [Console]::OutputEncoding
+        $legacyEncoding = [Text.Encoding]::GetEncoding(1252)
+        try {
+            [Console]::InputEncoding = $legacyEncoding
+            [Console]::OutputEncoding = $legacyEncoding
+            $global:OutputEncoding = $legacyEncoding
+            $env:PYTHONUTF8 = '0'
+            $env:PYTHONIOENCODING = $null
+            try {
+                & $deployment @options
+                $code = $LASTEXITCODE
+            } finally {
+                if ([Console]::InputEncoding.CodePage -ne 1252 -or [Console]::OutputEncoding.CodePage -ne 1252 -or
+                    $OutputEncoding.CodePage -ne 1252 -or $env:PYTHONUTF8 -ne '0' -or $null -ne $env:PYTHONIOENCODING) {
+                    throw 'Deploy did not restore the caller encoding settings.'
+                }
+            }
+        } finally {
+            [Console]::OutputEncoding = $originalOutput
+            [Console]::InputEncoding = $originalInput
+        }
+        exit $code
+    }
+    & $deployment @options
     exit $LASTEXITCODE
 }
 
@@ -173,6 +201,19 @@ $extras | ConvertTo-Json -Depth 20 | Set-Content "$Output.extras.json"
             Copy-Item (Join-Path $root 'bin\ps\Invoke-Jq.ps1') (Join-Path $fixture 'bin\ps\Invoke-Jq.ps1')
             Copy-Item (Join-Path $root 'recipes\minimal\*') (Join-Path $fixture 'input') -Recurse -Force
             if ($caseName -eq 'real-assembly-error') { Set-Content (Join-Path $fixture 'input\admin-settings.json') 'invalid JSON' }
+            if ($caseName -eq 'real-assembly') {
+                $skillsDir = Join-Path $fixture 'input\config\skills'
+                New-Item -ItemType Directory -Path $skillsDir -Force | Out-Null
+                foreach ($name in @('unicode-first', 'unicode-second')) {
+                    @"
+metadata:
+  name: $name
+  description: $unicodeSkillText
+skillContent: skills/$name.md
+"@ | Set-Content (Join-Path $skillsDir "$name.yaml") -Encoding utf8
+                    Set-Content (Join-Path $skillsDir "$name.md") $unicodeSkillText -Encoding utf8 -NoNewline
+                }
+            }
         }
         $output = & pwsh -NoProfile -File $PSCommandPath -Mode deploy -Case $caseName -FixtureRoot $fixture 2>&1 | Out-String
         $code = $LASTEXITCODE
@@ -186,7 +227,21 @@ $extras | ConvertTo-Json -Depth 20 | Set-Content "$Output.extras.json"
         if ($caseName -eq 'legacy' -and -not (Test-Path (Join-Path $fixture 'input\agent.parameters.json'))) { throw 'Legacy parameters were removed.' }
         if ($caseName -notin @('legacy','assembly-throw','assembly-exit','real-assembly-error') -and -not (Test-Path (Join-Path $fixture 'input\input.extras.json'))) { throw "Deploy $caseName did not preserve assembled extras." }
         if ($caseName -in @('success','extras-failure') -and $output -notmatch 'https://sre.azure.com/agents/subscriptions/test-sub/resourceGroups/test-rg/providers/Microsoft.App/agents/test-agent') { throw 'Deployment portal route is stale.' }
+        if ($caseName -eq 'real-assembly') {
+            $extras = Get-Content (Join-Path $fixture 'input\input.extras.json') -Raw | ConvertFrom-Json
+            foreach ($name in @('unicode-first', 'unicode-second')) {
+                $skill = $extras.skills | Where-Object { $_.metadata.name -eq $name }
+                if (-not $skill -or $skill.metadata.description -cne $unicodeSkillText -or $skill.skillContent -cne $unicodeSkillText) {
+                    throw "Deploy assembly did not preserve the exact Unicode text of $name."
+                }
+            }
+        }
         $checks++
+    }
+
+    if ($Mode -eq 'deploy-regressions') {
+        Write-Host "PASS: $checks offline deployment regressions"
+        return
     }
 
     foreach ($caseName in @('initial-arm-failure','initial-arm-json','token-failure')) {
@@ -215,8 +270,10 @@ $extras | ConvertTo-Json -Depth 20 | Set-Content "$Output.extras.json"
     foreach ($caseName in @('put-failure','put-success')) {
         $fixture = Join-Path $temporary $caseName
         New-Item -ItemType Directory -Path $fixture | Out-Null
-        @{ commonPrompts = @(@{name='first'; properties=@{}}, @{name='second'; properties=@{}}) } |
-            ConvertTo-Json -Depth 10 | Set-Content (Join-Path $fixture 'extras.json')
+        @{
+            commonPrompts = @(@{name='first'; properties=@{}}, @{name='second'; properties=@{}})
+            a2a = @{ incoming = @(); outgoing = @() }
+        } | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $fixture 'extras.json')
         $output = & pwsh -NoProfile -File $PSCommandPath -Mode extras -Case $caseName -FixtureRoot $fixture 2>&1 | Out-String
         $expectedCode = if ($caseName -eq 'put-failure') { 1 } else { 0 }
         if ($LASTEXITCODE -ne $expectedCode -or $output -notmatch 'ok commonprompts/second') { throw "Apply extras $caseName failed:`n$output" }
