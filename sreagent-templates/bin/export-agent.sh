@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 # export-agent.sh — Extract full SRE Agent configuration into deploy-ready files.
 #
-# Reads every ARM child resource + data-plane config and emits:
-#   <output-prefix>.parameters.json  — Bicep-deployable (agent core + connectors/tools/skills/etc.)
-#   <output-prefix>.extras.json      — Data-plane config (hooks/repos/prompts/knowledge/plugins/etc.)
-#
-# These files slot directly into deploy.sh + apply-extras.sh for cloning.
+# Reads ARM and data-plane configuration into an export directory for cloning.
 #
 # Usage:
 #   ./export-agent.sh --subscription <sub> --resource-group <rg> --agent-name <name> [--output <prefix>]
@@ -48,6 +44,9 @@ Options:
   --no-install-dependencies  Do not automatically install missing Python dependencies
   --dry-run              Show what would be exported, don't write files
   -h, --help             Show this help
+
+Exit 3 means the export was written but requires the manual actions listed at the end.
+Recovering redacted connector settings requires Microsoft.App/agents/dataConnectors/listSecrets/action.
 EOF
   exit "${1:-0}"
 }
@@ -58,6 +57,7 @@ INCLUDE_REPO_INSTRUCTIONS=false INCLUDE_MEMORIES=true
 DOWNLOAD_FILES=true
 INSTALL_DEPENDENCIES=true
 declare -a SET_OVERRIDES=()
+declare -a MANUAL_ACTIONS=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -122,16 +122,8 @@ if [[ -z "$PYTHON" ]]; then
   exit 1
 fi
 
-# Resolve python command — python3 on macOS/Linux, python on Windows/MINGW
-if command -v python3 >/dev/null 2>&1; then
-  PYTHON=python3
-elif command -v python >/dev/null 2>&1; then
-  PYTHON=python
-else
-  echo "Error: python3 or python is required" >&2; exit 1
-fi
-
 API_VERSION="2025-05-01-preview"
+CONFIG_API_VERSION="2026-01-01"
 ARM_BASE="https://management.azure.com/subscriptions/${SUB}/resourceGroups/${RG}/providers/Microsoft.App/agents/${AGENT}"
 
 # ─────────────────────────── Helpers ───────────────────────────
@@ -167,8 +159,8 @@ write_yaml() {
 
 # ARM GET with error handling
 arm_get() {
-  local url="$1"
-  az rest -m GET --url "${url}?api-version=${API_VERSION}" -o json 2>/dev/null || echo "null"
+  local url="$1" version="${2:-$API_VERSION}"
+  az rest -m GET --url "${url}?api-version=${version}" -o json 2>/dev/null || echo "null"
 }
 
 # ARM LIST child resources (returns .value array or empty array)
@@ -290,10 +282,60 @@ sanitize() {
     )'
 }
 
+restore_connector_settings() {
+  local settings restored
+  if ! settings=$(az rest -m POST --url "${ARM_BASE}/dataConnectors/listSecrets?api-version=${CONFIG_API_VERSION}" -o json 2>/dev/null); then
+    MANUAL_ACTIONS+=("Could not recover redacted connector settings. Check Microsoft.App/agents/dataConnectors/listSecrets/action on the source or re-enter missing values.")
+    return
+  fi
+
+  # The response also contains credentials. Keep it off the command line and only copy approved settings.
+  if ! restored=$(printf '%s\n' "$CONNECTORS" "$settings" | jq -ces '
+    def missing: . == null or . == "";
+    def safe_scalar:
+      if type == "string" then
+        (test("(?i)(bearertoken|password|pwd|secret|accountkey|sharedaccesskey|sig|token|api[-_]?key|code)=")
+         or test("(?i)^(bearer |basic |gh[pousr]_|github_pat_|eyJ[^.]+\\.)")
+         or test("^[A-Za-z0-9+/=]{40,}$")
+         or test("(?i)https?://([^/]*@|.*[?#])")) | not
+      else type == "number" or type == "boolean" end;
+    def safe_value: if type == "array" then all(.[]; safe_scalar) else safe_scalar end;
+    def safe_key: IN("armResourceId","appId","resource","lookbackDays","organization","endpoint","type","authType",
+                     "partnerType","armScope","federatedClientId","federatedTenantId","selectedTools","toolsVisibleToMetaAgent");
+    def safe_source($type):
+      strings | select(safe_scalar and (
+        test("^(?i:/subscriptions/[^[:space:]?#]+|https?://[^/@[:space:]?#]+(/[^[:space:]?#]*)?)$")
+        or ($type == "mcp" and . == "placeholder")
+        or ($type == "monitorclient" and . == "n/a")));
+    (.[1].value | arrays) as $entries |
+    INDEX($entries[]; (.name | split("/") | last)) as $source |
+    .[0] | map(
+      $source[.name].properties as $settings |
+      if $settings == null then . else
+        .properties |= (
+          (.dataConnectorType // "" | ascii_downcase) as $type |
+          .dataSource |= (if missing and ($type | startswith("knowledge") | not)
+            then ([$settings.dataSource, $settings.extendedProperties.armResourceId] | map(safe_source($type)) | first // "")
+            else . end) |
+          .extendedProperties |= reduce (($settings.extendedProperties // {}) | to_entries[]) as $entry (.;
+            if ($entry.key | safe_key) and ($entry.value | safe_value) and (.[$entry.key] | missing)
+            then .[$entry.key] = $entry.value else . end))
+      end)
+  ' 2>/dev/null); then
+    MANUAL_ACTIONS+=("Could not recover redacted connector settings: unexpected response from listSecrets.")
+    return
+  fi
+  CONNECTORS="$restored"
+}
+
 # ─────────────────────── Phase 1: ARM — agent core ───────────────────────
 _info "Connecting to agent ${AGENT} in ${RG}"
 
-AGENT_JSON=$(arm_get "$ARM_BASE")
+AGENT_JSON=$(arm_get "$ARM_BASE" "$CONFIG_API_VERSION")
+if [[ "$AGENT_JSON" == "null" ]]; then
+  _warn "Could not read agent settings with API ${CONFIG_API_VERSION}; trying ${API_VERSION}."
+  AGENT_JSON=$(arm_get "$ARM_BASE")
+fi
 [[ "$AGENT_JSON" != "null" ]] || _fail "Agent ${AGENT} not found in ${RG} (subscription: ${SUB})"
 
 AGENT_ENDPOINT=$(echo "$AGENT_JSON" | jq -r '.properties.agentEndpoint // empty')
@@ -302,8 +344,6 @@ AGENT_ENDPOINT=$(echo "$AGENT_JSON" | jq -r '.properties.agentEndpoint // empty'
 LOCATION=$(echo "$AGENT_JSON" | jq -r '.location // "eastus2"')
 ACCESS_LEVEL=$(echo "$AGENT_JSON" | jq -r '.properties.actionConfiguration.accessLevel // .properties.accessLevel // "Low"')
 ACTION_MODE=$(echo "$AGENT_JSON" | jq -r '.properties.actionConfiguration.mode // .properties.actionMode // "Review"')
-UPGRADE_CHANNEL=$(echo "$AGENT_JSON" | jq -r '.properties.upgradeChannel // "Preview"')
-DEFAULT_MODEL_PROVIDER=$(echo "$AGENT_JSON" | jq -r '.properties.defaultModelProvider // "Anthropic"')
 AGENT_UAMI=$(echo "$AGENT_JSON" | jq -r '.identity.userAssignedIdentities // {} | keys[0] // ""')
 
 _log "Location:       ${LOCATION}"
@@ -316,19 +356,30 @@ _log "Endpoint:       ${AGENT_ENDPOINT}"
 # These are full ARM RG IDs: /subscriptions/.../resourceGroups/<name>
 # Fall back to role assignment scopes if managedResources is empty
 TARGET_RGS=$(echo "$AGENT_JSON" | jq -c '
+  def rg: capture("/resourceGroups/(?<rg>[^/]+)"; "i") | .rg;
   ([
-    .properties.knowledgeGraphConfiguration.managedResources // [] | .[] |
-    capture("/resourceGroups/(?<rg>[^/]+)") | .rg
+    (.properties.knowledgeGraphConfiguration.managedResources // .properties.managedResources // [])[] |
+    strings | rg
   ] | unique) as $from_managed |
   if ($from_managed | length) > 0 then $from_managed
   else [
     .properties.managedResources // [] |
-    .[] | select(.type == "Microsoft.Authorization/roleAssignments") |
-    .scope // "" | capture("/resourceGroups/(?<rg>[^/]+)") | .rg
+    .[] | objects | select(.type == "Microsoft.Authorization/roleAssignments") |
+    .scope // "" | rg
   ] | unique end
 ')
 
 _log "Target RGs:     $(echo "$TARGET_RGS" | jq -r 'join(", ") // "<none>"')"
+
+NON_RG_SCOPES=$(echo "$AGENT_JSON" | jq -r '
+  (.properties.knowledgeGraphConfiguration.managedResources // .properties.managedResources // [])[] |
+  if type == "object" then .scope else . end |
+  strings | select(length > 0 and (test("/resourceGroups/"; "i") | not))
+')
+if [[ -n "$NON_RG_SCOPES" ]]; then
+  _warn "The export omits managed scopes outside resource groups. Re-add these scopes and grant the new identity the same roles after deployment:"
+  printf '    - %s\n' "${NON_RG_SCOPES//$'\n'/$'\n    - '}" >&2
+fi
 
 echo
 
@@ -1032,6 +1083,10 @@ write_config_items() {
 
 _info "Writing agent.json"
 
+if [[ "$CONNECTOR_COUNT" -gt 0 ]]; then
+  restore_connector_settings
+fi
+
 # Toggle inference
 ENABLE_AI=false; AI_RESOURCE_ID=""; AI_APP_ID=""
 ENABLE_LAW=false; LAW_RESOURCE_ID=""
@@ -1044,7 +1099,7 @@ for i in $(seq 0 $((CONNECTOR_COUNT - 1))); do
       # Only capture the FIRST AppInsights connector for the toggle
       if [[ "$ENABLE_AI" == "false" ]]; then
         ENABLE_AI=true
-        AI_RESOURCE_ID=$(echo "$CONNECTORS" | jq -r --argjson i "$i" '.[$i].properties.dataSource // .[$i].properties.extendedProperties.armResourceId // ""')
+        AI_RESOURCE_ID=$(echo "$CONNECTORS" | jq -r --argjson i "$i" '.[$i].properties | (.dataSource | select(. != "")) // .extendedProperties.armResourceId // ""')
         AI_APP_ID=$(echo "$CONNECTORS" | jq -r --argjson i "$i" '.[$i].properties.extendedProperties.appId // ""')
       fi
       ;;
@@ -1052,20 +1107,26 @@ for i in $(seq 0 $((CONNECTOR_COUNT - 1))); do
       # Only capture the FIRST LogAnalytics connector for the toggle
       if [[ "$ENABLE_LAW" == "false" ]]; then
         ENABLE_LAW=true
-        LAW_RESOURCE_ID=$(echo "$CONNECTORS" | jq -r --argjson i "$i" '.[$i].properties.dataSource // .[$i].properties.extendedProperties.armResourceId // ""')
+        LAW_RESOURCE_ID=$(echo "$CONNECTORS" | jq -r --argjson i "$i" '.[$i].properties | (.dataSource | select(. != "")) // .extendedProperties.armResourceId // ""')
       fi
       ;;
     AzureMonitor)
       # Only capture the FIRST AzureMonitor connector for the toggle
       if [[ "$ENABLE_AZMON" == "false" ]]; then
         ENABLE_AZMON=true
-        AZMON_LOOKBACK=$(echo "$CONNECTORS" | jq -r --argjson i "$i" '.[$i].properties.extendedProperties.lookbackDays // 7')
+        AZMON_LOOKBACK=$(echo "$CONNECTORS" | jq -r --argjson i "$i" '.[$i].properties.extendedProperties.lookbackDays | tonumber? // empty')
+        if [[ -z "$AZMON_LOOKBACK" ]]; then
+          AZMON_LOOKBACK=7
+          if echo "$CONNECTORS" | jq -e --argjson i "$i" '.[$i].properties.extendedProperties.lookbackDays | . != null and . != ""' >/dev/null; then
+            MANUAL_ACTIONS+=("Check connectors.json toggles.azureMonitorLookbackDays; the source value is not numeric.")
+          fi
+        fi
       fi
       ;;
   esac
 done
 
-jq -n \
+AGENT_CONFIG=$(echo "$AGENT_JSON" | jq \
   --arg agent "$AGENT" \
   --arg rg "$RG" \
   --arg sub "$SUB" \
@@ -1091,16 +1152,16 @@ jq -n \
       "actionMode":   $action
     },
 
-    "upgradeChannel": "Preview",
-    "defaultModelProvider": "Anthropic",
-    "monthlyAgentUnitLimit": 10000,
-    "tags": {},
+    "upgradeChannel": (.properties.upgradeChannel // "Preview"),
+    "defaultModelProvider": (.properties.defaultModel.provider // .properties.defaultModelProvider // "Anthropic"),
+    "monthlyAgentUnitLimit": (.properties.monthlyAgentUnitLimit // 10000),
+    "tags": (.tags // {}),
 
     "toggles": {
       "enableWebhookBridge":         $enableBridge,
       "webhookBridgeTriggerUrl":     ""
     }
-  }' > "${EXPORT_DIR}/agent.json"
+  }')
 
 # Apply --set overrides to agent.json (for cloning)
 if [[ ${#SET_OVERRIDES[@]} -gt 0 ]]; then
@@ -1109,29 +1170,17 @@ if [[ ${#SET_OVERRIDES[@]} -gt 0 ]]; then
     key="${override%%=*}"
     val="${override#*=}"
     case "$key" in
-      agentName)
-        jq --arg v "$val" '.identity.agentName = $v' "${EXPORT_DIR}/agent.json" > /tmp/_agent_set.json && mv /tmp/_agent_set.json "${EXPORT_DIR}/agent.json"
-        _log "  agentName → $val"
-        ;;
-      resourceGroup)
-        jq --arg v "$val" '.identity.resourceGroup = $v' "${EXPORT_DIR}/agent.json" > /tmp/_agent_set.json && mv /tmp/_agent_set.json "${EXPORT_DIR}/agent.json"
-        _log "  resourceGroup → $val"
-        ;;
-      location)
-        jq --arg v "$val" '.identity.location = $v' "${EXPORT_DIR}/agent.json" > /tmp/_agent_set.json && mv /tmp/_agent_set.json "${EXPORT_DIR}/agent.json"
-        _log "  location → $val"
+      agentName|resourceGroup|location)
+        AGENT_CONFIG=$(echo "$AGENT_CONFIG" | jq --arg k "$key" --arg v "$val" '.identity[$k] = $v')
+        _log "  $key → $val"
         ;;
       targetRGs)
-        jq --arg v "$val" '.identity.targetResourceGroups = $v' "${EXPORT_DIR}/agent.json" > /tmp/_agent_set.json && mv /tmp/_agent_set.json "${EXPORT_DIR}/agent.json"
+        AGENT_CONFIG=$(echo "$AGENT_CONFIG" | jq --arg v "$val" '.identity.targetResourceGroups = $v')
         _log "  targetRGs → $val"
         ;;
-      accessLevel)
-        jq --arg v "$val" '.access.accessLevel = $v' "${EXPORT_DIR}/agent.json" > /tmp/_agent_set.json && mv /tmp/_agent_set.json "${EXPORT_DIR}/agent.json"
-        _log "  accessLevel → $val"
-        ;;
-      actionMode)
-        jq --arg v "$val" '.access.actionMode = $v' "${EXPORT_DIR}/agent.json" > /tmp/_agent_set.json && mv /tmp/_agent_set.json "${EXPORT_DIR}/agent.json"
-        _log "  actionMode → $val"
+      accessLevel|actionMode)
+        AGENT_CONFIG=$(echo "$AGENT_CONFIG" | jq --arg k "$key" --arg v "$val" '.access[$k] = $v')
+        _log "  $key → $val"
         ;;
       pagerdutyApiKey|servicenowApiKey|connectionKey)
         # Inject connectionKey into incident platform YAML
@@ -1153,6 +1202,22 @@ with open('$pf','w') as f: yaml.dump(d, f, default_flow_style=False, sort_keys=F
   done
 fi
 
+AGENT_CONFIG=$(echo "$AGENT_CONFIG" | jq '
+  def canonical($allowed): . as $value |
+    ([$allowed[] | select(ascii_downcase == ($value | tostring | ascii_downcase))][0] // $value);
+  .access.actionMode |= canonical(["Review","Autonomous"]) |
+  .access.accessLevel |= canonical(["Low","High"]) |
+  .upgradeChannel |= canonical(["Stable","Preview"])
+')
+printf '%s\n' "$AGENT_CONFIG" > "${EXPORT_DIR}/agent.json"
+AGENT_ACTIONS=$(echo "$AGENT_CONFIG" | jq -r '
+  (if (.access.actionMode | IN("Review","Autonomous") | not) then "agent.json access.actionMode (must be Review or Autonomous)" else empty end),
+  (if (.access.accessLevel | IN("Low","High") | not) then "agent.json access.accessLevel (must be Low or High)" else empty end),
+  (if (.upgradeChannel | IN("Stable","Preview") | not) then "agent.json upgradeChannel (must be Stable or Preview)" else empty end)
+')
+if [[ -n "$AGENT_ACTIONS" ]]; then
+  while IFS= read -r action; do MANUAL_ACTIONS+=("$action"); done <<< "$AGENT_ACTIONS"
+fi
 _log "Wrote agent.json"
 
 # ═══════ 2. connectors.json + connectors.secrets.env ═══════
@@ -1219,12 +1284,14 @@ TOGGLE_NAMES=""
 }
 TOGGLE_NAMES="${TOGGLE_NAMES%|}"  # strip trailing |
 if [[ -n "$TOGGLE_NAMES" ]]; then
-  CONNECTORS_ARRAY=$(echo "$CONNECTORS_CLEAN" | jq -c --arg tn "$TOGGLE_NAMES" '[.[] | select(.name | test("^(\($tn))$") | not)]')
+  CONNECTORS_ARRAY=$(echo "$CONNECTORS_CLEAN" | jq -c --arg tn "$TOGGLE_NAMES" \
+    '($tn | split("|")) as $toggles | [.[] | .name as $name | select($toggles | index($name) | not)]')
 else
   CONNECTORS_ARRAY=$(echo "$CONNECTORS_CLEAN" | jq -c '.')
 fi
 
-echo "$CONNECTORS_ARRAY" | jq --argjson enableAI "$ENABLE_AI" --arg aiResId "$AI_RESOURCE_ID" --arg aiAppId "$AI_APP_ID" \
+# On Git Bash, do not convert ARM resource IDs in jq arguments into local paths.
+echo "$CONNECTORS_ARRAY" | MSYS2_ARG_CONV_EXCL='*' jq --argjson enableAI "$ENABLE_AI" --arg aiResId "$AI_RESOURCE_ID" --arg aiAppId "$AI_APP_ID" \
   --argjson enableLAW "$ENABLE_LAW" --arg lawResId "$LAW_RESOURCE_ID" \
   --argjson enableAzMon "$ENABLE_AZMON" --argjson azMonLookback "$AZMON_LOOKBACK" \
   '{
@@ -1241,6 +1308,17 @@ echo "$CONNECTORS_ARRAY" | jq --argjson enableAI "$ENABLE_AI" --arg aiResId "$AI
   }' > "${EXPORT_DIR}/connectors.json"
 CONN_COUNT=$(echo "$CONNECTORS_ARRAY" | jq 'length')
 _log "Wrote connectors.json (${CONN_COUNT} extra connector(s) + toggles)"
+
+CONNECTOR_ACTIONS=$(jq -r '
+  (if .toggles.enableAppInsightsConnector and .toggles.appInsightsResourceId == "" then "connectors.json toggles.appInsightsResourceId" else empty end),
+  (if .toggles.enableAppInsightsConnector and .toggles.appInsightsAppId == "" then "connectors.json toggles.appInsightsAppId" else empty end),
+  (if .toggles.enableLogAnalyticsConnector and .toggles.lawResourceId == "" then "connectors.json toggles.lawResourceId" else empty end),
+  (.connectors[] | select((.properties.dataConnectorType // "") | startswith("Knowledge") | not) |
+    select((.properties.dataSource // "") == "") | "connectors.json connector \(.name): re-enter dataSource; it may contain credentials")
+' "${EXPORT_DIR}/connectors.json")
+if [[ -n "$CONNECTOR_ACTIONS" ]]; then
+  while IFS= read -r action; do MANUAL_ACTIONS+=("$action"); done <<< "$CONNECTOR_ACTIONS"
+fi
 
 _log "Wrote connectors.secrets.env (secrets extracted — DO NOT commit)"
 
@@ -1298,10 +1376,7 @@ EXPECTED_PLANS=$(echo "$INCIDENT_FILTERS" | jq -c '[.[] | {name: (.metadata.name
 
 jq -n \
   --arg scenario "exported" \
-  --arg accessLevel "$ACCESS_LEVEL" \
-  --arg actionMode "$ACTION_MODE" \
-  --arg upgradeChannel "${UPGRADE_CHANNEL:-Preview}" \
-  --arg modelProvider "${DEFAULT_MODEL_PROVIDER:-Anthropic}" \
+  --slurpfile agent "${EXPORT_DIR}/agent.json" \
   --arg incidentPlatform "$INC_PLATFORM" \
   --argjson connectors "$EXPECTED_CONNECTORS" \
   --argjson skills "$(echo "$SKILLS" | jq '[.[].metadata.name]')" \
@@ -1314,10 +1389,10 @@ jq -n \
   '{
     "_scenario": $scenario,
     "agent": {
-      "accessLevel": $accessLevel,
-      "actionMode": $actionMode,
-      "upgradeChannel": $upgradeChannel,
-      "defaultModelProvider": $modelProvider,
+      "accessLevel": $agent[0].access.accessLevel,
+      "actionMode": $agent[0].access.actionMode,
+      "upgradeChannel": $agent[0].upgradeChannel,
+      "defaultModelProvider": $agent[0].defaultModelProvider,
       "incidentPlatform": $incidentPlatform
     },
     "connectors": $connectors,
@@ -1349,29 +1424,55 @@ if [[ $(echo "$SKILLS" | jq 'length') -gt 0 ]]; then
     sname=$(echo "$SKILLS" | jq -r --argjson i "$i" '.[$i].metadata.name')
     skill_json=$(echo "$SKILLS" | jq --argjson i "$i" '.[$i]')
 
+    if [[ "$sname" == "." || "$sname" == ".." || "$sname" == */* || "$sname" == *\\* || "$sname" == *:* ]]; then
+      MANUAL_ACTIONS+=("Skill '$sname' has an invalid export name; re-add it after deployment.")
+      continue
+    fi
     BASE=$(resolve_config_dir "$skill_json")
     if [[ -z "$BASE" ]]; then SKILL_SKIP=$((SKILL_SKIP + 1)); continue; fi
     SKILL_COUNT_EXP=$((SKILL_COUNT_EXP + 1))
     mkdir -p "${BASE}/skills"
 
     # Write skillContent to .md
-    scontent=$(echo "$SKILLS" | jq -r --argjson i "$i" '.[$i].skillContent // ""')
-    [[ -n "$scontent" ]] && printf '%s' "$scontent" > "${BASE}/skills/${sname}.md"
+    scontent=$(echo "$skill_json" | jq -r '.skillContent // ""')
+    skill_bytes=0
+    if [[ -n "$scontent" ]]; then
+      printf '%s' "$scontent" > "${BASE}/skills/${sname}.md"
+      skill_bytes=$(wc -c < "${BASE}/skills/${sname}.md")
+    fi
     # Write additionalFiles
-    af_count=$(echo "$SKILLS" | jq --argjson i "$i" '.[$i].additionalFiles // [] | length')
+    af_count=$(echo "$skill_json" | jq '.additionalFiles // [] | length')
+    af_refs='[]'
     if [[ "$af_count" -gt 0 ]]; then
-      mkdir -p "${BASE}/skills/${sname}"
       for j in $(seq 0 $((af_count - 1))); do
-        afname=$(echo "$SKILLS" | jq -r --argjson i "$i" --argjson j "$j" '.[$i].additionalFiles[$j].name // .[$i].additionalFiles[$j].path // "file-\($j)"')
-        afcontent=$(echo "$SKILLS" | jq -r --argjson i "$i" --argjson j "$j" '.[$i].additionalFiles[$j].content // ""')
-        printf '%s' "$afcontent" > "${BASE}/skills/${sname}/${afname}"
+        afname=$(echo "$skill_json" | jq -r --argjson j "$j" '
+          (.additionalFiles[$j] | objects | (.name | strings | select(length > 0)) // (.path | strings | select(length > 0))) // "file-\($j)"
+        ')
+        if [[ "$afname" == /* || "$afname" == *\\* || "$afname" == *:* || "$afname" == */ ||
+              "/$afname/" == *"/../"* || "/$afname/" == *"/./"* || "$afname" == *//* ]] ||
+           ! echo "$skill_json" | jq -e --argjson j "$j" '.additionalFiles[$j] | objects | .content | type == "string"' >/dev/null; then
+          MANUAL_ACTIONS+=("Skill $sname: additional file '$afname' was not exported; re-add its content.")
+          continue
+        fi
+        afpath="${BASE}/skills/${sname}/${afname}"
+        mkdir -p "$(dirname "$afpath")"
+        echo "$skill_json" | "$PYTHON" -c '
+import json, sys
+content = json.load(sys.stdin.buffer)["additionalFiles"][int(sys.argv[1])]["content"]
+sys.stdout.buffer.write(content.encode("utf-8"))
+' "$j" > "$afpath"
+        skill_bytes=$((skill_bytes + $(wc -c < "$afpath")))
+        af_refs=$(echo "$af_refs" | jq --argjson j "$j" --arg ref "_file:config/skills/${sname}/${afname}" '.[$j] = $ref')
       done
     fi
+    if (( skill_bytes > 1800000 )); then
+      MANUAL_ACTIONS+=("Skill $sname is $skill_bytes bytes, before JSON escaping and metadata. Trim it before deploying (limit ~2 MB per skill).")
+    fi
     # Write YAML with file reference for skillContent
-    echo "$SKILLS" | jq --argjson i "$i" '.[$i] |
+    echo "$skill_json" | jq --argjson refs "$af_refs" '
       .skillContent = ("skills/" + .metadata.name + ".md") |
       if (.additionalFiles | length) > 0 then
-        .additionalFiles = [.additionalFiles[] | .content = (.metadata.name + "/" + (.name // .path // "file"))]
+        .additionalFiles |= [to_entries[] | .key as $j | .value | objects | .content = $refs[$j]]
       else . end' | json2yaml > "${BASE}/skills/${sname}.yaml"
   done
   _log "  skills: ${SKILL_COUNT_EXP} file(s)"
@@ -1637,3 +1738,9 @@ echo "  4. Edit config/ YAML files — skills, subagents, tools, hooks as needed
 echo "  Deploy with:"
 echo "    ./clone-agent.sh --source ${EXPORT_DIR} --agent-name <new-name> --resource-group <rg>"
 echo
+
+if [[ ${#MANUAL_ACTIONS[@]} -gt 0 ]]; then
+  _warn "Action needed before deploy:"
+  printf '    - %s\n' "${MANUAL_ACTIONS[@]}" >&2
+  exit 3
+fi
