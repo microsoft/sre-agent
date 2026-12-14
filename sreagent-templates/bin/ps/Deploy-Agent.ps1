@@ -9,6 +9,7 @@
       (b) A legacy .parameters.json file → deploys directly
 
     After deploy, auto-runs Apply-Extras.ps1 for data-plane config (repos, hooks, etc.)
+    On Windows, uses UTF-8 for native tools and restores the caller's encoding on exit.
 
 .PARAMETER InputPath
     Config directory or legacy .parameters.json file.
@@ -70,6 +71,25 @@ if ($PSVersionTable.PSVersion.Major -ge 7 -and $PSVersionTable.PSVersion.Minor -
     $PSNativeCommandArgumentPassing = 'Legacy'
 }
 $ErrorActionPreference = 'Stop'
+
+$ScratchDirectory = $null
+$savedEncoding = $null
+try {
+    if ($IsWindows) {
+        $savedEncoding = @{
+            ConsoleOut = [Console]::OutputEncoding
+            ConsoleIn = [Console]::InputEncoding
+            PythonUtf8 = $env:PYTHONUTF8
+            PythonIo = $env:PYTHONIOENCODING
+        }
+        # Native pipelines need UTF-8 in both directions to preserve skill content across jq and Python.
+        $utf8 = [Text.UTF8Encoding]::new($false)
+        [Console]::OutputEncoding = $utf8
+        [Console]::InputEncoding = $utf8
+        $OutputEncoding = $utf8
+        $env:PYTHONUTF8 = '1'
+        $env:PYTHONIOENCODING = 'utf-8'
+    }
 
 # ── Prereqs ──
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
@@ -146,8 +166,6 @@ if (-not (Test-Path $Template)) {
 }
 
 # ── Detect input type and resolve to parameters.json ──
-$ScratchDirectory = $null
-try {
 $ExtrasFile = ''
 $IsDirectory = Test-Path $InputPath -PathType Container
 $StrictVerification = $false
@@ -938,7 +956,16 @@ if ($ApplyExtrasExit -ne 0) {
 
 # Cleanup also runs on dry-run, early exit, assembly failure and deployment errors.
 } finally {
-    if ($ScratchDirectory -and (Test-Path -LiteralPath $ScratchDirectory)) {
-        Remove-Item -LiteralPath $ScratchDirectory -Recurse -Force
+    try {
+        if ($ScratchDirectory -and (Test-Path -LiteralPath $ScratchDirectory)) {
+            Remove-Item -LiteralPath $ScratchDirectory -Recurse -Force
+        }
+    } finally {
+        if ($savedEncoding) {
+            [Console]::OutputEncoding = $savedEncoding.ConsoleOut
+            [Console]::InputEncoding = $savedEncoding.ConsoleIn
+            $env:PYTHONUTF8 = $savedEncoding.PythonUtf8
+            $env:PYTHONIOENCODING = $savedEncoding.PythonIo
+        }
     }
 }
