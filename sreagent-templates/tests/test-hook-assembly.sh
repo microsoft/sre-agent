@@ -8,8 +8,15 @@ if command -v cygpath >/dev/null 2>&1; then TMP_DIR="$(cygpath -m "$TMP_DIR")"; 
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 count=0
-for config in "$TEMPLATES_DIR/agents/dg-azd-bash" "$TEMPLATES_DIR"/recipes/*; do
-  [[ -d "$config/config/hooks" ]] || continue
+for fixture in \
+  agents/dg-azd-bash \
+  recipes/azmon-lawappinsights \
+  recipes/azuretoaws-sre-agent \
+  recipes/dynatrace-mcp \
+  recipes/dynatrace-servicenow \
+  recipes/law-dynatrace-github-httptrigger-prvalidation \
+  recipes/pagerduty-law-vmcosmos; do
+  config="$TEMPLATES_DIR/$fixture"
   name=$(basename "$config")
   if ! bash "$TEMPLATES_DIR/bicep/assemble-agent.sh" "$config" --output "$TMP_DIR/$name" > "$TMP_DIR/assemble.log"; then
     cat "$TMP_DIR/assemble.log" >&2
