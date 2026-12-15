@@ -5,12 +5,16 @@
 
 .PARAMETER Mode
     - status          : Check IIS AppPool/Site state, chaos.json, and /api/health
+    - random          : Choose one of the five fault scenarios on the remote machine
     - sap-unavailable : Simulate upstream SAP FI (10.42.1.25:8443) timeout -> HTTP 502 + EventID 5002
     - sql-lock        : Simulate SQL lock/query timeout on dbo.ExpenseReports -> HTTP 500 + EventID 5001
     - db-auth-broken  : Simulate SQL login/catalog permission failure -> HTTP 500 + EventID 5003
     - cpu-pressure    : Simulate worker pool CPU saturation (~85-95%) -> EventID 5004
     - apppool-stop    : Stop IIS CaldovaExpensePool -> HTTP 503 Service Unavailable + EventID 5005
     - reset           : Restore IIS AppPool, reset chaos mode to normal, and verify HTTP 200
+
+.PARAMETER ScriptOnly
+    Returns the remote PowerShell payload without contacting Azure. Used by scheduled SRE Agent tasks.
 
 .EXAMPLE
     .\azure\invoke-arc-chaos.ps1 -SubscriptionId "66a7fcba-dac3-46d8-b509-202f305618c8" -Mode sap-unavailable
@@ -24,26 +28,23 @@ param(
     [string] $MachineName = "win-caldova-exp01",
 
     [Parameter(Mandatory)]
-    [ValidateSet("status", "sap-unavailable", "sql-lock", "db-auth-broken", "cpu-pressure", "apppool-stop", "reset")]
+    [ValidateSet("status", "random", "sap-unavailable", "sql-lock", "db-auth-broken", "cpu-pressure", "apppool-stop", "reset")]
     [string] $Mode,
 
     [int] $DurationMinutes = 20,
-    [int] $Port = 8080
+    [int] $Port = 8080,
+    [switch] $ScriptOnly
 )
 
 $ErrorActionPreference = "Stop"
-
-if ($SubscriptionId) {
-    & az account set --subscription $SubscriptionId
-    if ($LASTEXITCODE -ne 0) { throw "Failed to set subscription '$SubscriptionId'." }
-}
-
-& az extension add --name connectedmachine --upgrade --yes --only-show-errors | Out-Null
 
 # Self-contained PowerShell payload executed on win-caldova-exp01 by the Arc agent
 $remoteScript = @"
 `$ErrorActionPreference = 'Stop'
 `$mode = '$Mode'
+if (`$mode -eq 'random') {
+    `$mode = @('sap-unavailable', 'sql-lock', 'db-auth-broken', 'cpu-pressure', 'apppool-stop') | Get-Random
+}
 `$duration = $DurationMinutes
 `$port = $Port
 `$pool = 'CaldovaExpensePool'
@@ -102,8 +103,18 @@ try {
     `$c = if (`$_.Exception.Response) { [int]`$_.Exception.Response.StatusCode } else { 'Unreachable' }
     `$healthStr = "HTTP `$c `$(`$_.Exception.Message)"
 }
-Write-Output "Host=`$env:COMPUTERNAME | AppPool=`$poolState | Chaos=`$chaosNow | Health=`$healthStr"
+Write-Output "Host=`$env:COMPUTERNAME | Mode=`$mode | AppPool=`$poolState | Chaos=`$chaosNow | Health=`$healthStr"
 "@
+
+if ($ScriptOnly) { return $remoteScript }
+
+if ($SubscriptionId) {
+    & az account set --subscription $SubscriptionId
+    if ($LASTEXITCODE -ne 0) { throw "Failed to set subscription '$SubscriptionId'." }
+}
+
+& az extension add --name connectedmachine --upgrade --yes --only-show-errors | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Failed to install the connectedmachine Azure CLI extension." }
 
 Write-Host "Dispatching Arc Run Command (Mode='$Mode') to '$MachineName' in '$HybridResourceGroup'..." -ForegroundColor Cyan
 $raw = & az connectedmachine run-command create `
