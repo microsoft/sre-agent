@@ -89,7 +89,13 @@ SUB=$(resolve_azure_subscription "$SUBSCRIPTION") || exit 1
 if [[ -z "$DRY_RUN" ]]; then
   validate_sre_agent_region "$SUB" "$LOC" || exit 1
   SUBSCRIPTION_NAME=$(az account show --subscription "$SUB" --query name -o tsv)
-  RG_STATUS=$([[ "$(az group exists --subscription "$SUB" -n "$RG")" == "true" ]] && echo "(exists)" || echo "(will be created)")
+  RG_EXISTS=$(az group exists --subscription "$SUB" -n "$RG")
+  CREATE_RG=true
+  RG_STATUS="(will be created)"
+  if [[ "$RG_EXISTS" == "true" ]]; then
+    CREATE_RG=false
+    RG_STATUS="(exists)"
+  fi
 else
   SUBSCRIPTION_NAME="not queried during dry run"
   RG_STATUS="(not queried during dry run)"
@@ -222,7 +228,7 @@ if [[ -n "$WHAT_IF" ]]; then
     --location "$LOC" \
     --name "$NAME" \
     --template-file "$TEMPLATE" \
-    --parameters "@${FILE}" \
+    --parameters "@${FILE}" "createAgentResourceGroup=${CREATE_RG}" \
     --no-pretty-print 2>&1
   then
     echo
@@ -310,7 +316,7 @@ az deployment sub create \
   --location "$LOC" \
   --name "$NAME" \
   --template-file "$TEMPLATE" \
-  --parameters "@${FILE}" ${SKIP_RBAC:+--parameters $SKIP_RBAC} \
+  --parameters "@${FILE}" "createAgentResourceGroup=${CREATE_RG}" ${SKIP_RBAC:+--parameters $SKIP_RBAC} \
   --output json > "$TMP" 2>"$TMP_ERR" || true
 cat "$TMP"
 [[ -s "$TMP_ERR" ]] && cat "$TMP_ERR" >&2

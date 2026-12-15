@@ -255,7 +255,12 @@ if (-not $DryRun) {
     Assert-SreAgentRegion -Subscription $SubscriptionId -Region $Location
 }
 
-$RgExists = (az group exists --subscription $SubscriptionId -n $ResourceGroup 2>$null) -eq 'true'
+$RgExists = (az group exists --subscription $SubscriptionId -n $ResourceGroup) -eq 'true'
+if (-not $DryRun -and $LASTEXITCODE -ne 0) {
+    Write-Fail "Could not determine whether resource group '$ResourceGroup' exists."
+    exit 1
+}
+$CreateRgParam = if ($RgExists) { 'createAgentResourceGroup=false' } else { 'createAgentResourceGroup=true' }
 $RgStatus = if ($RgExists) { '(exists)' } else { '(will be created)' }
 $TargetRGsStr = if ($TargetRGs -is [array]) { $TargetRGs -join ', ' } else { $TargetRGs }
 if (-not $TargetRGsStr) { $TargetRGsStr = '<none>' }
@@ -428,7 +433,7 @@ if ($WhatIf_) {
         --location $Location `
         --name $DeploymentName `
         --template-file $Template `
-        --parameters "@$ParametersFile" `
+        --parameters "@$ParametersFile" $CreateRgParam `
         --no-pretty-print 2>&1
 
     $whatIfExit = $LASTEXITCODE
@@ -521,7 +526,7 @@ $deployArgs = @(
     '--location', $Location,
     '--name', $DeploymentName,
     '--template-file', $Template,
-    '--parameters', "@$ParametersFile",
+    '--parameters', "@$ParametersFile", $CreateRgParam,
     '--output', 'json'
 )
 if ($SkipRbacParam) { $deployArgs += @('--parameters', $SkipRbacParam) }
@@ -957,9 +962,9 @@ if ($ApplyExtrasExit -ne 0) {
 # Cleanup also runs on dry-run, early exit, assembly failure and deployment errors.
 } finally {
     try {
-        if ($ScratchDirectory -and (Test-Path -LiteralPath $ScratchDirectory)) {
-            Remove-Item -LiteralPath $ScratchDirectory -Recurse -Force
-        }
+#        if ($ScratchDirectory -and (Test-Path -LiteralPath $ScratchDirectory)) {
+#            Remove-Item -LiteralPath $ScratchDirectory -Recurse -Force
+#        }
     } finally {
         if ($savedEncoding) {
             [Console]::OutputEncoding = $savedEncoding.ConsoleOut

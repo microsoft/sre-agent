@@ -19,7 +19,17 @@ case "$1 $2" in
     printf '%s\n' '["East US 2","Poland Central","North Central US (Stage)"]'
     ;;
   "rest --method")
+    if [[ "$*" != *"/locations?"* ]]; then
+      printf '%s\n' '{"value":[]}'
+      exit 0
+    fi
     printf '%s\n' '[{"name":"eastus2","displayName":"East US 2"},{"name":"polandcentral","displayName":"Poland Central"}]'
+    ;;
+  "group exists")
+    printf '%s\n' "${FAKE_RG_EXISTS:?}"
+    ;;
+  "deployment sub")
+    printf '%s\n' '{"properties":{"provisioningState":"Succeeded"}}'
     ;;
   *)
     exit 1
@@ -66,4 +76,32 @@ output_dir="$TMP/generated-agent"
 [[ "$(jq -r '.identity.subscription' "$output_dir/agent.json")" == "target-subscription" ]]
 [[ "$(jq -r '.identity.location' "$output_dir/agent.json")" == "polandcentral" ]]
 
+params="$TMP/clone.parameters.json"
+cat > "$params" <<'EOF'
+{
+  "parameters": {
+    "agentName": {"value":"region-test"},
+    "agentResourceGroupName": {"value":"eastus2-rg"},
+    "location": {"value":"polandcentral"},
+    "targetResourceGroups": {"value":[]}
+  }
+}
+EOF
+
+for exists in true false; do
+  create_rg=true
+  [[ "$exists" != true ]] || create_rg=false
+  for operation in what-if create; do
+    : > "$FAKE_AZ_CALLS"
+    args=()
+    [[ "$operation" != what-if ]] || args+=(--what-if)
+    TMPDIR="$TMP" FAKE_RG_EXISTS="$exists" bash "$ROOT/bin/deploy.sh" \
+      "$params" --subscription target-subscription --no-telemetry ${args[@]+"${args[@]}"} >/dev/null
+    grep -Fq "group exists --subscription target-subscription -n eastus2-rg" "$FAKE_AZ_CALLS"
+    call=$(grep "^deployment sub $operation " "$FAKE_AZ_CALLS")
+    [[ "$call" == *" --location polandcentral "* && "$call" == *" createAgentResourceGroup=$create_rg "* ]]
+  done
+done
+
 echo "PASS: region discovery uses the selected subscription"
+echo "PASS: Bicep deployment and what-if preserve the requested agent region in existing and new groups"
