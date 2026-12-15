@@ -33,6 +33,9 @@ param agentResourceGroupName string
 @description('Required. Region available to the target subscription for Azure SRE Agent. See https://learn.microsoft.com/azure/sre-agent/supported-regions')
 param location string = 'eastus2'
 
+@description('Optional. Set to false when deploying into an existing resource group. New groups are created in the agent region.')
+param createAgentResourceGroup bool = true
+
 @description('Required. Resource groups the agent is granted access to (read or act, depending on accessLevel).')
 param targetResourceGroups array = []
 
@@ -194,8 +197,7 @@ param pluginConfigs array = []
 var subscriptionId = subscription().subscriptionId
 var suffix = uniqueString(subscriptionId, agentResourceGroupName, agentName)
 
-// Create the agent RG if it doesn't already exist (idempotent — ARM no-op if present).
-resource rg 'Microsoft.Resources/resourceGroups@2021-04-01' = {
+resource rg 'Microsoft.Resources/resourceGroups@2021-04-01' = if (createAgentResourceGroup) {
   name: agentResourceGroupName
   location: location
 }

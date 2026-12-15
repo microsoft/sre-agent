@@ -213,6 +213,11 @@ All backends run the same steps: assemble config → deploy infra → apply extr
 ./bin/deploy-tf.sh my-clone/        # Terraform
 ```
 
+For a Bicep clone in the same resource group, keep `identity.resourceGroup` unchanged
+and set a new `agentName` and the desired `location`. The deploy scripts reuse the
+existing group without changing its region. If you deploy `bicep/main.bicep`
+directly, pass `createAgentResourceGroup=false` for an existing group.
+
 ## Terraform
 
 Uses the `azapi` provider for `Microsoft.App/agents`. Same config directory, same results as Bicep.

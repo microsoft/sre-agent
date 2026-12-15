@@ -683,12 +683,18 @@ else
   else
     _warn "deploy.sh not found at ${SCRIPT_DIR}/deploy.sh"
     _log "Running az deployment directly..."
+    clone_rg=$(jq -r '.parameters.agentResourceGroupName.value' "$CLONE_PARAMS")
+    clone_rg_exists=$(az group exists --subscription "$NEW_SUB" -n "$clone_rg")
+    create_rg=true
+    if [[ "$clone_rg_exists" == "true" ]]; then
+      create_rg=false
+    fi
     az deployment sub create \
       --subscription "$NEW_SUB" \
       --location "$NEW_LOC" \
       --name "${NEW_AGENT}-clone-$(date +%Y%m%d-%H%M%S)" \
       --template-file "${SCRIPT_DIR}/../bicep/main.bicep" \
-      --parameters "@${CLONE_PARAMS}" \
+      --parameters "@${CLONE_PARAMS}" "createAgentResourceGroup=${create_rg}" \
       --output json
   fi
 fi
