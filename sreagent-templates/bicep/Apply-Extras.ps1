@@ -419,6 +419,9 @@ if ($ifCount -gt 0) {
 
             $propsObj = $spec.PSObject.Copy()
             $propsObj.PSObject.Properties.Remove('customInstructions')
+            # deepInvestigationEnabled was retired and the service rejects it;
+            # strip it from older configs and exports.
+            $propsObj.PSObject.Properties.Remove('deepInvestigationEnabled')
             $propsObj | Add-Member -NotePropertyName 'incidentPlatform' -NotePropertyValue $platform -Force
             $propsObj | Add-Member -NotePropertyName 'handlingAgent' -NotePropertyValue $handling -Force
             $propsObj | Add-Member -NotePropertyName 'isEnabled' -NotePropertyValue $true -Force

@@ -346,8 +346,10 @@ if [[ "$count" -gt 0 ]]; then
       # Build filter properties
       platform=$(echo "$spec" | jq -r '.incidentPlatform // .platformType // "AzureMonitor"')
       handling=$(echo "$spec" | jq -r 'if .handlingAgent == "" or .handlingAgent == null then "default" else .handlingAgent end')
+      # deepInvestigationEnabled was retired and the service rejects it;
+      # strip it from older configs and exports.
       props=$(echo "$spec" | jq -c --arg p "$platform" --arg h "$handling" \
-        '. + {incidentPlatform: $p, handlingAgent: $h, isEnabled: true}')
+        'del(.deepInvestigationEnabled) + {incidentPlatform: $p, handlingAgent: $h, isEnabled: true}')
 
       # Data-plane PUT with retry — platform init may still be in progress after PATCH
       filter_ok=false

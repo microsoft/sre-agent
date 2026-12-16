@@ -8,5 +8,4 @@ spec:
   - P2
   handlingAgent: ''
   agentMode: Autonomous
-  deepInvestigationEnabled: false
   maxAutomatedInvestigationAttempts: 3
