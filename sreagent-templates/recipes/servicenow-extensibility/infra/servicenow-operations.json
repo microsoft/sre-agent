@@ -1,0 +1,878 @@
+[
+  {
+    "name": "CreateRecord",
+    "displayName": "Create Record",
+    "description": "Creates a record in a ServiceNow table, for example incident or change_request.",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "tableType",
+        "schema": {
+          "type": "string",
+          "description": "Name of the ServiceNow table, for example incident, change_request or a custom table.",
+          "required": true
+        }
+      },
+      {
+        "name": "body",
+        "schema": {
+          "type": "object",
+          "required": true
+        }
+      },
+      {
+        "name": "sysparm_display_value",
+        "schema": {
+          "type": "boolean",
+          "description": "Determines if system references should be included"
+        }
+      },
+      {
+        "name": "sysparm_exclude_reference_link",
+        "schema": {
+          "type": "boolean",
+          "description": "Determines if reference links should be excluded"
+        }
+      },
+      {
+        "name": "sysparm_fields",
+        "schema": {
+          "type": "string",
+          "description": "Comma-separated list of fields to be returned. Example: name,email,phone"
+        }
+      }
+    ]
+  },
+  {
+    "name": "DeleteAttachment",
+    "displayName": "Delete an attachment",
+    "description": "Delete an attachment",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "sys_id",
+        "schema": {
+          "type": "string",
+          "description": "Sys_id of the attachment to delete",
+          "required": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "DeleteRecord",
+    "displayName": "Delete Record",
+    "description": "Deletes a record from a ServiceNow table, for example incident or change_request",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "tableType",
+        "schema": {
+          "type": "string",
+          "description": "Name of the ServiceNow table, for example incident, change_request or a custom table.",
+          "required": true
+        }
+      },
+      {
+        "name": "sysid",
+        "schema": {
+          "type": "string",
+          "description": "System ID for the record.",
+          "required": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "GetAttachmentMetdata",
+    "displayName": "Get Attachment Metadata",
+    "description": "Retrieve metadata for attachments",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "sysparm_limit",
+        "schema": {
+          "type": "string",
+          "description": "Maximum records to return. Default 1000."
+        }
+      },
+      {
+        "name": "sysparm_offset",
+        "schema": {
+          "type": "string",
+          "description": "Number of records to skip. Use it to get the next page. Default 0."
+        }
+      },
+      {
+        "name": "sysparm_query",
+        "schema": {
+          "type": "string",
+          "description": "Encoded query on sys_attachment. Example: file_name=attachment.doc"
+        }
+      }
+    ]
+  },
+  {
+    "name": "GetCatalogCategories",
+    "displayName": "Get catalog categories",
+    "description": "Retrieves list of categories for a specific catalog",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "catalogId",
+        "schema": {
+          "type": "string",
+          "description": "The id of the catalog for which to retrieve categories",
+          "required": true
+        }
+      },
+      {
+        "name": "sysparm_limit",
+        "schema": {
+          "type": "integer",
+          "description": "Number of catalog categories to retrieve"
+        }
+      },
+      {
+        "name": "sysparm_offset",
+        "schema": {
+          "type": "integer",
+          "description": "Offset for the query"
+        }
+      }
+    ]
+  },
+  {
+    "name": "GetCatalogItem",
+    "displayName": "Get catalog item",
+    "description": "Retrieve a specific catalog item.",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "sys_id",
+        "schema": {
+          "type": "string",
+          "description": "The sys_id of the catalog item to retrieve",
+          "required": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "GetCatalogItems",
+    "displayName": "Get catalog items",
+    "description": "Lists catalog items, optionally by search text or catalog.",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "sysparm_category",
+        "schema": {
+          "type": "string",
+          "description": "The category ID to filter items by. If not specified, all items are returned."
+        }
+      },
+      {
+        "name": "sysparm_limit",
+        "schema": {
+          "type": "integer",
+          "description": "Number of catalog items to retrieve",
+          "required": true
+        }
+      },
+      {
+        "name": "sysparm_text",
+        "schema": {
+          "type": "string",
+          "description": "Search text to filter items by"
+        }
+      },
+      {
+        "name": "sysparm_catalog",
+        "schema": {
+          "type": "string",
+          "description": "The catalog ID to filter items by. If not specified, items from all catalogs are returned"
+        }
+      }
+    ]
+  },
+  {
+    "name": "GetCatalogs",
+    "displayName": "Get catalogs",
+    "description": "Retrieves a list of catalogs",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "sysparm_limit",
+        "schema": {
+          "type": "integer",
+          "description": "Number of catalogs to retrieve"
+        }
+      },
+      {
+        "name": "sysparm_text",
+        "schema": {
+          "type": "string",
+          "description": "Search text to filter catalogs by name or description"
+        }
+      }
+    ]
+  },
+  {
+    "name": "GetCurrentUserInfo",
+    "displayName": "Get Current User Info",
+    "description": "Retrieves information about the currently authenticated user",
+    "userParameters": [],
+    "agentParameters": []
+  },
+  {
+    "name": "GetKnowledgeArticle",
+    "displayName": "Get Knowledge Article",
+    "description": "Returns the full content of a knowledge base (KB) article, including template sections.",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "articleSysId",
+        "schema": {
+          "type": "string",
+          "description": "The sys_id or KB number of the knowledge article to retrieve.",
+          "required": true
+        }
+      },
+      {
+        "name": "fields",
+        "schema": {
+          "type": "string",
+          "description": "Comma-separated list of fields from the Knowledge table to return."
+        }
+      },
+      {
+        "name": "language",
+        "schema": {
+          "type": "string",
+          "description": "Comma-separated list of languages of the KB article to return."
+        }
+      }
+    ]
+  },
+  {
+    "name": "GetKnowledgeArticles",
+    "displayName": "Get Knowledge Articles",
+    "description": "Returns a list of knowledge base (KB) articles which can be searched and filtered",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "fields",
+        "schema": {
+          "type": "string",
+          "description": "Comma-separated list of fields from the Knowledge table."
+        }
+      },
+      {
+        "name": "limit",
+        "schema": {
+          "type": "integer",
+          "description": "Maximum number of records to return."
+        }
+      },
+      {
+        "name": "query",
+        "schema": {
+          "type": "string",
+          "description": "Text to search for.",
+          "required": true
+        }
+      },
+      {
+        "name": "filter",
+        "schema": {
+          "type": "string",
+          "description": "Encoded query to use to filter the result set."
+        }
+      },
+      {
+        "name": "kb",
+        "schema": {
+          "type": "string",
+          "description": "Comma-separated list of knowledge base sys_ids."
+        }
+      }
+    ]
+  },
+  {
+    "name": "GetRecord",
+    "displayName": "Get Record",
+    "description": "Gets a record from a ServiceNow table, for example incident or change_request",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "tableType",
+        "schema": {
+          "type": "string",
+          "description": "Name of the ServiceNow table, for example incident, change_request or a custom table.",
+          "required": true
+        }
+      },
+      {
+        "name": "sysid",
+        "schema": {
+          "type": "string",
+          "description": "System ID for the record.",
+          "required": true
+        }
+      },
+      {
+        "name": "sysparm_display_value",
+        "schema": {
+          "type": "boolean",
+          "description": "Determines if system references should be included"
+        }
+      },
+      {
+        "name": "sysparm_exclude_reference_link",
+        "schema": {
+          "type": "boolean",
+          "description": "Determines if reference links should be excluded"
+        }
+      },
+      {
+        "name": "sysparm_fields",
+        "schema": {
+          "type": "string",
+          "description": "Comma-separated list of fields to be returned. Example: name,email,phone"
+        }
+      }
+    ]
+  },
+  {
+    "name": "GetRecords",
+    "displayName": "List Records",
+    "description": "Gets records from a ServiceNow table, for example incident or change_request",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "tableType",
+        "schema": {
+          "type": "string",
+          "description": "Name of the ServiceNow table, for example incident, change_request or a custom table.",
+          "required": true
+        }
+      },
+      {
+        "name": "sysparm_display_value",
+        "schema": {
+          "type": "boolean",
+          "description": "Determines if system references should be included"
+        }
+      },
+      {
+        "name": "sysparm_exclude_reference_link",
+        "schema": {
+          "type": "boolean",
+          "description": "Determines if reference links should be excluded"
+        }
+      },
+      {
+        "name": "sysparm_query",
+        "schema": {
+          "type": "string",
+          "description": "Encoded query used to filter the result set. Example: active=true^ORDERBYnumber^ORDERBYDESCcategory"
+        }
+      },
+      {
+        "name": "sysparm_limit",
+        "schema": {
+          "type": "integer",
+          "description": "Limit to be applied on pagination. The default is 10000."
+        }
+      },
+      {
+        "name": "sysparm_offset",
+        "schema": {
+          "type": "integer",
+          "description": "Number of records to exclude from the query."
+        }
+      },
+      {
+        "name": "sysparm_fields",
+        "schema": {
+          "type": "string",
+          "description": "Comma-separated list of fields to be returned. Example: name,email,phone"
+        }
+      }
+    ]
+  },
+  {
+    "name": "GetRecordSchema",
+    "displayName": "Get Record Schema",
+    "description": "Gets the schema of a record type",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "tableType",
+        "schema": {
+          "type": "string",
+          "description": "Name of the ServiceNow table, for example incident, change_request or a custom table.",
+          "required": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "GetRecordSchemaV2",
+    "displayName": "Get Record Schema",
+    "description": "Gets the schema of a record type",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "tableType",
+        "schema": {
+          "type": "string",
+          "description": "Name of the ServiceNow table, for example incident, change_request or a custom table.",
+          "required": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "GetRecordTypes",
+    "displayName": "Get Record Types",
+    "description": "Lists the available record types. Use search, limit and offset to page the result. With any of these inputs, an unreadable ServiceNow response returns 502.",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "search",
+        "schema": {
+          "type": "string",
+          "description": "Return only record types whose name or label contains this text"
+        }
+      },
+      {
+        "name": "limit",
+        "schema": {
+          "type": "integer",
+          "description": "Maximum record types to return, 1 to 500. Default 50 when search or offset is set. Without search, limit and offset, all record types are returned."
+        }
+      },
+      {
+        "name": "offset",
+        "schema": {
+          "type": "integer",
+          "description": "Number of matching record types to skip, sorted by name"
+        }
+      }
+    ]
+  },
+  {
+    "name": "GetTableStats",
+    "displayName": "Retrieve Table Statistics",
+    "description": "Gets statistics for a ServiceNow table, such as record counts and min/max values.",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "tableType",
+        "schema": {
+          "type": "string",
+          "description": "Name of the ServiceNow table, for example incident, change_request or a custom table.",
+          "required": true
+        }
+      },
+      {
+        "name": "sysparm_query",
+        "schema": {
+          "type": "string",
+          "description": "Encoded query used to filter the statistics dataset. Example: active=true^category=hardware"
+        }
+      },
+      {
+        "name": "sysparm_count",
+        "schema": {
+          "type": "boolean",
+          "description": "If set to true, includes the count of records in the response."
+        }
+      },
+      {
+        "name": "sysparm_group_by",
+        "schema": {
+          "type": "string",
+          "description": "Comma-separated list of fields to group results by."
+        }
+      },
+      {
+        "name": "sysparm_orderby",
+        "schema": {
+          "type": "string",
+          "description": "Fields to order by. Prefix with '-' for descending, for example -priority."
+        }
+      },
+      {
+        "name": "sysparm_having",
+        "schema": {
+          "type": "string",
+          "description": "Filter on grouped results after aggregation. Example: count>10"
+        }
+      }
+    ]
+  },
+  {
+    "name": "GetTableStatsV2",
+    "displayName": "Retrieve Table Statistics V2",
+    "description": "Gets statistics for a ServiceNow table, such as record counts and min/max values (v2).",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "tableType",
+        "schema": {
+          "type": "string",
+          "description": "Name of the ServiceNow table, for example incident, change_request or a custom table.",
+          "required": true
+        }
+      },
+      {
+        "name": "sysparm_query",
+        "schema": {
+          "type": "string",
+          "description": "Encoded query used to filter the statistics dataset. Example: active=true^category=hardware"
+        }
+      },
+      {
+        "name": "sysparm_count",
+        "schema": {
+          "type": "boolean",
+          "description": "If set to true, includes the count of records in the response."
+        }
+      },
+      {
+        "name": "sysparm_group_by",
+        "schema": {
+          "type": "string",
+          "description": "Comma-separated list of fields to group results by."
+        }
+      },
+      {
+        "name": "sysparm_orderby",
+        "schema": {
+          "type": "string",
+          "description": "Fields to order by. Prefix with '-' for descending, for example -priority."
+        }
+      },
+      {
+        "name": "sysparm_having",
+        "schema": {
+          "type": "string",
+          "description": "Filter on grouped results after aggregation. Example: count>10"
+        }
+      }
+    ]
+  },
+  {
+    "name": "LinkConfigurationItems",
+    "displayName": "Add configuration item relations",
+    "description": "Adds inbound or outbound relations to a configuration item (CI). The inbound and outbound relation fields set the direction.",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "className",
+        "schema": {
+          "type": "string",
+          "description": "CMDB class (table) name of the CI, such as cmdb_ci_linux_server.",
+          "required": true
+        }
+      },
+      {
+        "name": "sys_id",
+        "schema": {
+          "type": "string",
+          "description": "The sys_id of the CI to add the relations to.",
+          "required": true
+        }
+      },
+      {
+        "name": "body",
+        "schema": {
+          "type": "object",
+          "required": true,
+          "properties": {
+            "inbound_relations": {
+              "type": "array",
+              "description": "Relations where the related CI is the parent of the CI in the path.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "description": "The sys_id of the related CI from the Configuration Item [cmdb_ci] table.",
+                    "required": true
+                  },
+                  "type": {
+                    "type": "string",
+                    "description": "The sys_id of the relationship type (cmdb_rel_type).",
+                    "required": true
+                  }
+                }
+              }
+            },
+            "outbound_relations": {
+              "type": "array",
+              "description": "Relations where the CI in the path is the parent of the related CI.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "description": "The sys_id of the related CI from the Configuration Item [cmdb_ci] table.",
+                    "required": true
+                  },
+                  "type": {
+                    "type": "string",
+                    "description": "The sys_id of the relationship type (cmdb_rel_type).",
+                    "required": true
+                  }
+                }
+              }
+            },
+            "source": {
+              "type": "string",
+              "description": "Source of the relations. Must be a discovery_source choice value on cmdb_ci.",
+              "required": true
+            }
+          },
+          "description": "The source and the relations to add."
+        }
+      }
+    ]
+  },
+  {
+    "name": "OrderItem",
+    "displayName": "Order item",
+    "description": "Orders or buys a specific catalog item.",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "sys_id",
+        "schema": {
+          "type": "string",
+          "description": "The sys_id of the catalog item to order",
+          "required": true
+        }
+      },
+      {
+        "name": "body",
+        "schema": {
+          "type": "object",
+          "required": true,
+          "properties": {
+            "sysparm_quantity": {
+              "type": "integer",
+              "description": "Number of items to order.",
+              "required": true
+            },
+            "sysparm_requested_for": {
+              "type": "string",
+              "description": "User for which the item is ordered for."
+            },
+            "variables": {
+              "type": "object",
+              "description": "variables array"
+            }
+          },
+          "description": "Quantity, requested-for user, and item variables."
+        }
+      }
+    ]
+  },
+  {
+    "name": "RetrieveAttachmentContent",
+    "displayName": "Retrieve attachment content",
+    "description": "Retrieve attachment content",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "sys_id",
+        "schema": {
+          "type": "string",
+          "description": "Sys_id of the attachment to retrieve content for",
+          "required": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "RetrieveAttachmentMetadata",
+    "displayName": "Retrieve attachment metadata",
+    "description": "Retrieve attachment metadata",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "sys_id",
+        "schema": {
+          "type": "string",
+          "description": "Sys_id of the attachment to retrieve metadata for",
+          "required": true
+        }
+      }
+    ]
+  },
+  {
+    "name": "UpdateRecord",
+    "displayName": "Update Record",
+    "description": "Updates a record in a ServiceNow table, for example incident or change_request",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "tableType",
+        "schema": {
+          "type": "string",
+          "description": "Name of the ServiceNow table, for example incident, change_request or a custom table.",
+          "required": true
+        }
+      },
+      {
+        "name": "sysid",
+        "schema": {
+          "type": "string",
+          "description": "System ID for the record.",
+          "required": true
+        }
+      },
+      {
+        "name": "body",
+        "schema": {
+          "type": "object",
+          "required": true
+        }
+      },
+      {
+        "name": "sysparm_display_value",
+        "schema": {
+          "type": "boolean",
+          "description": "Determines if system references should be included"
+        }
+      },
+      {
+        "name": "sysparm_exclude_reference_link",
+        "schema": {
+          "type": "boolean",
+          "description": "Determines if reference links should be excluded"
+        }
+      },
+      {
+        "name": "sysparm_fields",
+        "schema": {
+          "type": "string",
+          "description": "Comma-separated list of fields to be returned. Example: name,email,phone"
+        }
+      }
+    ]
+  },
+  {
+    "name": "UploadAttachmentFile",
+    "displayName": "Upload a binary file as an attachment",
+    "description": "Uploads a binary file as an attachment to a specified record",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "table_name",
+        "schema": {
+          "type": "string",
+          "description": "Name of the table to which you want to attach the file",
+          "required": true
+        }
+      },
+      {
+        "name": "table_sys_id",
+        "schema": {
+          "type": "string",
+          "description": "Sys_id of the record on the specified table to which you want to attach the file",
+          "required": true
+        }
+      },
+      {
+        "name": "file_name",
+        "schema": {
+          "type": "string",
+          "description": "Name to give the attachment",
+          "required": true
+        }
+      },
+      {
+        "name": "file",
+        "schema": {
+          "type": "string",
+          "required": true,
+          "description": "Binary file to attach to the specified record"
+        }
+      }
+    ]
+  },
+  {
+    "name": "UpsertConfigurationItems",
+    "displayName": "Create or update configuration items",
+    "description": "Creates or updates configuration items (CIs) in CMDB. Use this instead of direct CMDB tables. Always check summary.hasErrors in response for individual CI fails.",
+    "userParameters": [],
+    "agentParameters": [
+      {
+        "name": "sysparm_data_source",
+        "schema": {
+          "type": "string",
+          "description": "Source of the CI data. Must be a discovery_source choice value on cmdb_ci. Required.",
+          "required": true
+        }
+      },
+      {
+        "name": "body",
+        "schema": {
+          "type": "object",
+          "required": true,
+          "properties": {
+            "items": {
+              "type": "array",
+              "description": "List of CIs to create or update.",
+              "required": true,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "className": {
+                    "type": "string",
+                    "description": "The sys_class_name (table) of the CI, such as cmdb_ci_linux_server.",
+                    "required": true
+                  },
+                  "internal_id": {
+                    "type": "string",
+                    "description": "Identifier of this item inside the payload. It must be unique in the payload."
+                  },
+                  "lookup": {
+                    "type": "array",
+                    "description": "Optional items that identify the CI, such as serial numbers. Each has className and values.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "related": {
+                    "type": "array",
+                    "description": "Optional related records. Each has className and values.",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "settings": {
+                    "type": "object",
+                    "description": "Optional flags that limit the update, such as updateWithoutDowngrade."
+                  },
+                  "sys_object_source_info": {
+                    "type": "object",
+                    "description": "Optional unique identifier of the CI at its source."
+                  },
+                  "values": {
+                    "type": "object",
+                    "description": "Field values of the CI as name and value pairs."
+                  }
+                }
+              }
+            }
+          },
+          "description": "The CIs to create or update."
+        }
+      }
+    ]
+  }
+]

@@ -115,8 +115,11 @@ pwsh -NoProfile -File tests/Test-WebhookCredentials.ps1
 | [caldova-platform-azmon-lawappinsights-a2a](recipes/caldova-platform-azmon-lawappinsights-a2a/) | Azure Monitor + Log Analytics + Application Insights + A2A | Shared-platform agent with one-level delegation to the two Caldova application teams |
 | [caldova-orders-azmon-lawappinsights-a2a](recipes/caldova-orders-azmon-lawappinsights-a2a/) | Azure Monitor + Log Analytics + Application Insights + A2A | Prescription Orders team agent accepting only the Caldova platform caller |
 | [caldova-medication-risk-azmon-lawappinsights-a2a](recipes/caldova-medication-risk-azmon-lawappinsights-a2a/) | Azure Monitor + Log Analytics + Application Insights + A2A | Medication Risk team agent accepting only the Caldova platform caller |
+| [servicenow-extensibility](recipes/servicenow-extensibility/) | ServiceNow | Self-contained add-on for an existing agent: OAuth MCP connector, skill, and generic write guard |
 
 Each recipe README has the full parameter list, example values, and post-deploy steps.
+
+**Existing-agent add-on:** `servicenow-extensibility` uses its own PowerShell deployment script, not `new-agent.sh`, `add-recipe.sh`, or the shared deploy backends. It leaves the existing agent configuration in place.
 
 ### A2A connections
 
@@ -172,7 +175,7 @@ Each incoming caller expands to allowlist entries for its system-assigned and us
 
 ## What Gets Deployed
 
-Every recipe deploys these resources (regardless of backend):
+New-agent recipes deploy these resources (regardless of backend):
 
 | Resource | Description |
 |---|---|
