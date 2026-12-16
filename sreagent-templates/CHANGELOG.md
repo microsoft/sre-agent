@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Webhook bridge scripts print the Logic App name and a `listCallbackUrl` retrieval command instead of the callback URL.
 
 ### Fixed
+- Response plans no longer fail to apply with "One or more validation errors". The
+  service retired `deepInvestigationEnabled`, so the field is removed from the Azure
+  Monitor, PagerDuty and Dynatrace/ServiceNow recipes and the lab samples. Bash and
+  PowerShell `apply-extras` also drop it from older configs and exports, and the
+  diff scripts no longer compare it.
 - Assemble an enabled legacy production-delete toggle into one data-plane hook,
   preserving customer definitions. Apply the assembled extras or force
   redeployment to install it; direct Bicep deployment does not convert the toggle.

@@ -217,7 +217,7 @@ for k in ['customInstructions','incidentPlatform','maxAutomatedInvestigationAtte
 print(json.dumps(s))
 " 2>/dev/null)
       diffs=""
-      for key in agentMode deepInvestigationEnabled isEnabled; do
+      for key in agentMode isEnabled; do
         local_val=$(echo "$local_spec" | jq -r --arg k "$key" '.[$k] // empty' 2>/dev/null)
         deploy_val=$(echo "$deployed" | jq -r --arg k "$key" '.[$k] // empty' 2>/dev/null)
         if [[ -n "$local_val" && "$local_val" != "$deploy_val" ]]; then
