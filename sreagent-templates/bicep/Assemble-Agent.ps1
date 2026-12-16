@@ -246,6 +246,8 @@ $tags           = $agentJson | Invoke-Jq -Compact -Filter '.tags // {}'
 $existingUami   = $agentJson | Invoke-Jq -Raw -Filter '.existingUamiId // empty'
 $existingAi     = $agentJson | Invoke-Jq -Raw -Filter '.existingAgentAppInsightsId // empty'
 $agent365EnabledText = $agentJson | Invoke-Jq -Raw -Filter '.agent365.enabled // false'
+# An unrendered recipe placeholder means the optional setting was never enabled.
+if ($agent365EnabledText -match '^\{\{[^}]*:bool\}\}$') { $agent365EnabledText = 'false' }
 $agentIdentityName = $agentJson | Invoke-Jq -Raw -Filter '.agent365.identityName // empty'
 $agentIdentitySponsor = $agentJson | Invoke-Jq -Raw -Filter '.agent365.sponsorObjectId // empty'
 $agentIdentityTenant = $agentJson | Invoke-Jq -Raw -Filter '.agent365.tenantId // empty'
