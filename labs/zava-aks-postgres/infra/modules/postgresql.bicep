@@ -15,14 +15,14 @@ var serverName = 'zava-pg-${uniqueSuffix}'
 // SKU rationale: Burstable B1ms gives ~20% baseline vCPU and a 32 GB / ~120 IOPS
 // storage floor. Under sustained 1s self-probe load it depletes CPU credits, and
 // every query becomes 30–60ms purely from CPU starvation — indistinguishable
-// from the missing-index symptom the demo wants to teach. GeneralPurpose D2ds_v5
+// from the missing-index symptom the demo wants to teach. GeneralPurpose D2ads_v5
 // at 128 GB raises the IOPS floor to ~500 and removes the credit-cliff noise so
 // "slow query" actually means "missing index", not "Burstable throttle".
 resource pgServer 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
   name: serverName
   location: location
   sku: {
-    name: 'Standard_D2ds_v5'
+    name: 'Standard_D2ads_v5'
     tier: 'GeneralPurpose'
   }
   properties: {

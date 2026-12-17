@@ -174,11 +174,15 @@ function Assert-ZavaRequestTelemetry {
         throw "Could not resolve the Log Analytics workspace in $ResourceGroup. No fault was injected."
     }
     $query = "AppRequests | where TimeGenerated > ago(10m) | where AppRoleName == 'zava-api' | summarize n=count()"
-    $raw = az monitor log-analytics query -w $workspace --analytics-query $query -o json --only-show-errors 2>&1 | Out-String
+    $raw = az monitor log-analytics query -w $workspace --analytics-query $query -o json --only-show-errors | Out-String
     if ($LASTEXITCODE -ne 0) {
         throw "Telemetry query failed; request count is unknown. No fault was injected. $($raw.Trim())"
     }
-    $rows = @(ConvertFrom-Json -InputObject $raw -ErrorAction Stop)
+    try {
+        $rows = @(ConvertFrom-Json -InputObject $raw -ErrorAction Stop)
+    } catch {
+        throw "Telemetry query returned invalid JSON; request count is unknown. No fault was injected. Output: $($raw.Trim())"
+    }
     $count = 0L
     if ($rows.Count -ne 1 -or -not $rows[0].PSObject.Properties['n'] -or
         -not [long]::TryParse([string]$rows[0].n, [ref]$count) -or $count -lt 0) {
