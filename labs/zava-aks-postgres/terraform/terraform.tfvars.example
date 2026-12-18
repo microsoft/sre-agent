@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars and fill in from `azd env get-values`.
+# Git ignores terraform.tfvars.
+
+agent_endpoint           = "https://<agent>.azuresre.ai"           # SRE_AGENT_ENDPOINT
+resource_group_name      = "rg-zava-demo"                          # RESOURCE_GROUP
+postgres_host            = "<server>.postgres.database.azure.com"  # DB_HOST
+postgres_database        = "zava_store"                            # DB_NAME
+sre_agent_client_id      = "00000000-0000-0000-0000-000000000000"  # SRE_AGENT_CLIENT_ID
+sre_agent_principal_name = "<identity-name>"                       # SRE_AGENT_IDENTITY_NAME
+
+# Set to false only if setup-sre-agent.ps1 never ran on this agent.
+# adopt_existing = true
