@@ -59,7 +59,7 @@ resource aks 'Microsoft.ContainerService/managedClusters@2024-09-01' = {
       {
         name: 'apppool2'
         count: 3
-        vmSize: 'Standard_D2ds_v5'
+        vmSize: 'Standard_D2ads_v5'
         osType: 'Linux'
         mode: 'System'
         vnetSubnetID: subnetId
