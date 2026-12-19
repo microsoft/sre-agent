@@ -15,3 +15,5 @@ samples/deployment-compliance/skills/.DS_Store
 
 # Local repository guide artifact
 GUIA-SRE-AGENT-PTBR.html
+docs/*
+output/*

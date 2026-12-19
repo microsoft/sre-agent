@@ -170,7 +170,7 @@ if ($IsDirectory) {
 
     $ParametersFile = "${AssembleOut}.parameters.json"
     $ExtrasFile = "${AssembleOut}.extras.json"
-    $CleanupFiles += $ParametersFile, $ExtrasFile, (Split-Path $AssembleTmp -Parent)
+    $CleanupFiles += $ParametersFile, $ExtrasFile
 
     # Copy extras.json into InputPath so it survives cleanup and can be re-used
     # (e.g. re-running Apply-Extras standalone without a full re-deploy)
@@ -907,6 +907,6 @@ if ($IsDirectory) {
 # ── Cleanup temp files ──
 foreach ($f in $CleanupFiles) {
     if (Test-Path $f -ErrorAction SilentlyContinue) {
-        Remove-Item $f -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
     }
 }
