@@ -8,7 +8,6 @@ spec:
   - "2"
   handlingAgent: dynatrace-investigator
   agentMode: autonomous
-  deepInvestigationEnabled: false
   maxAutomatedInvestigationAttempts: 3
   mergeEnabled: true
   mergeWindowHours: 1

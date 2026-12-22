@@ -333,7 +333,7 @@ print(json.dumps(s))
 "@ $f.FullName 2>$null
 
             $diffs = @()
-            foreach ($key in @('agentMode', 'deepInvestigationEnabled', 'isEnabled')) {
+            foreach ($key in @('agentMode', 'isEnabled')) {
                 $localVal  = $localSpec  | Invoke-Jq -Raw -Filter '.[$k] // empty' -ExtraArgs @('--arg', 'k', $key)
                 $deployVal = $deployed   | Invoke-Jq -Raw -Filter '.[$k] // empty' -ExtraArgs @('--arg', 'k', $key)
                 if ($localVal -and $localVal -ne $deployVal) {

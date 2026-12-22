@@ -14,7 +14,6 @@ spec:
   agentMode: Review    # Agent proposes actions, user approves
   # handlingAgent: compliance-checker  # Uncomment to route to specific agent
   maxAutomatedInvestigationAttempts: 3
-  deepInvestigationEnabled: false
   isEnabled: true
   azMonitorFilterSettings:
     targetResourceType: Microsoft.App/containerApps
