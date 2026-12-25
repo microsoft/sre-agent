@@ -1,0 +1,9 @@
+name: pd-p1p2
+incidentPlatform: PagerDuty
+isEnabled: true
+priorities:
+  - P1
+  - P2
+handlingAgent: meta_agent
+agentMode: Autonomous
+maxAutomatedInvestigationAttempts: 3

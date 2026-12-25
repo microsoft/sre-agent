@@ -1,0 +1,5 @@
+name: github-repo
+url: ${githubRepo}
+type: GitHub
+branch: main
+description: Connected GitHub repository

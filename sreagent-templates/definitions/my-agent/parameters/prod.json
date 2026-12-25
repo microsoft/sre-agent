@@ -1,0 +1,5 @@
+{
+  "serviceName": "web-api",
+  "serviceResourceGroup": "rg-web-api-prod",
+  "repositoryUrl": "https://github.com/contoso/web-api"
+}

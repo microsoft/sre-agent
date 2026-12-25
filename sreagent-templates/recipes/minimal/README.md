@@ -101,3 +101,12 @@ See the other recipes for examples of each file type:
 1. Open [SRE Agent portal](https://sre.azure.com) → verify the agent shows "Running"
 2. Add connectors, skills, and automations as needed (see above)
 3. When ready for autonomous response, change `accessLevel` and `actionMode` in `agent.json`
+
+## Configure with an agent definition (preview)
+
+The easy way to manage an agent's configuration is an [agent definition](../../definitions/): one folder that
+you dry run and apply. This recipe has no `definition/` folder, because its only configuration is a common
+prompt, which definitions don't cover. To add configuration, start from
+[definitions/my-agent](../../definitions/my-agent/) or a [workflow template](../../definitions/templates/).
+
+Prefer scripts? Nothing changes: `config/` and `deploy.sh` work as before.

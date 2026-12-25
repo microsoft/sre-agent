@@ -1,0 +1,5 @@
+{
+  "githubAppClientId": "Iv1.contoso-example",
+  "githubRepo": "https://github.com/contoso/trading-app",
+  "privateKeySecretUri": "https://contoso-sre-kv.vault.azure.net/keys/github-app"
+}

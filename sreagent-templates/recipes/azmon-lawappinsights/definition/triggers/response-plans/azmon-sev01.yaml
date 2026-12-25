@@ -1,0 +1,9 @@
+name: azmon-sev01
+incidentPlatform: AzMonitor
+isEnabled: true
+priorities:
+  - Sev0
+  - Sev1
+handlingAgent: alert-investigator
+agentMode: Autonomous
+maxAutomatedInvestigationAttempts: 3

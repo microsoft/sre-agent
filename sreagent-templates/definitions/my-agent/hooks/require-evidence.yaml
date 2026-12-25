@@ -1,0 +1,15 @@
+name: require-evidence
+eventType: Stop
+activationMode: always
+description: Ask the agent to cite evidence for each root cause and recommendation before it finishes.
+hook:
+  type: prompt
+  prompt: |
+    Review the agent's final response.
+    $ARGUMENTS
+    If it states a root cause or recommends a change without citing evidence, such as a query,
+    log line, metric, commit or document, respond with:
+    {"ok": false, "reason": "Cite the evidence for each root cause and recommendation."}
+    Otherwise respond with {"ok": true}.
+  timeout: 30
+  maxRejections: 1

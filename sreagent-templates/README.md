@@ -155,6 +155,16 @@ Each incoming caller expands to allowlist entries for its system-assigned and us
 
 > **Want a recipe for a different platform?** [Open a recipe request](https://github.com/microsoft/sre-agent/issues/new?template=recipe_request.md).
 
+## Configure with an agent definition (preview)
+
+The easy way: keep your agent's configuration as one folder, dry run it, apply it. An [agent definition](https://sre.azure.com/docs/capabilities/agent-definitions) holds skills, custom agents, hooks, triggers and more, one file per resource, and you apply it with one command or **Upload definition** in Agent Canvas. Start with [definitions/](definitions/): the [my-agent](definitions/my-agent/) example, workflow templates, and the `definition/` folder beside `config/` in each recipe that has one.
+
+```bash
+./bin/apply-definition.sh -s $SUB -g rg-my-agent -n my-agent definitions/my-agent --environment test
+```
+
+Prefer scripts? Nothing changes: `config/` and `deploy.sh` work as before.
+
 ## CLI
 
 | Command | Purpose |

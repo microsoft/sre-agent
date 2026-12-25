@@ -1,0 +1,6 @@
+{
+  "serviceName": "web-api-test",
+  "serviceResourceGroup": "rg-web-api-test",
+  "repositoryUrl": "https://github.com/contoso/web-api",
+  "latencyTargetMs": 1000
+}
