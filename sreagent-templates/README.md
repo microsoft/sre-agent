@@ -157,11 +157,13 @@ Each incoming caller expands to allowlist entries for its system-assigned and us
 
 ## Configure with an agent definition (preview)
 
-An [agent definition](https://sre.azure.com/docs/capabilities/agent-definitions) manages an existing agent's configuration (skills, custom agents, hooks, triggers and more) as one folder of files, checked with a dry run before anything changes. Create the agent with a recipe as above, then use [definitions/](definitions/) to compare a recipe with its definition, add workflow templates, and see how each recipe file maps to a definition file.
+The easy way: keep your agent's configuration as one folder, dry run it, apply it. An [agent definition](https://sre.azure.com/docs/capabilities/agent-definitions) holds skills, custom agents, hooks, triggers and more, one file per resource, and you apply it with one command or **Upload definition** in Agent Canvas. Start with [definitions/](definitions/): the [my-agent](definitions/my-agent/) example, workflow templates, and the `definition/` folder beside `config/` in each recipe that has one.
 
 ```bash
-./bin/apply-definition.sh -s $SUB -g rg-my-agent -n my-agent definitions/memory-curation
+./bin/apply-definition.sh -s $SUB -g rg-my-agent -n my-agent definitions/my-agent --environment test
 ```
+
+Prefer scripts? Nothing changes: `config/` and `deploy.sh` work as before.
 
 ## CLI
 

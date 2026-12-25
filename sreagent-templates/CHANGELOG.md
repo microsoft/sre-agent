@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Webhook bridge lookup or deployment failures now stop Bash and PowerShell `apply-extras`, so later configuration steps do not run after a bridge failure.
 
 ### Added
-- `definitions/` (preview) adds agent definitions alongside the recipes: the azmon-lawappinsights recipe's configuration written as a definition, and `pr-review` and `memory-curation` workflow templates. `bin/apply-definition.sh` runs a dry run and applies a definition folder to an existing agent. Recipes, deploy scripts and backends are unchanged.
+- Agent definitions (preview), the easy way to configure an agent: keep its configuration as one folder, dry run it, apply it. `definitions/` holds the `my-agent` example and the `pr-review` and `memory-curation` workflow templates, every recipe except `minimal` gains a `definition/` folder beside `config/`, and `bin/apply-definition.sh` dry-runs and applies a definition folder. Recipes, `config/`, deploy scripts and backends work as before.
 - `examples/teams-outlook-connectors/` shows how to deploy the Teams and Outlook managed connectors through `connectors.json`, followed by a one-time portal sign-in. It distinguishes the managed Teams connector from the separate native Teams integration.
 
 ### Changed

@@ -1,0 +1,8 @@
+toolPermissions:
+  allow:
+    - RunAzCliReadCommands
+  ask:
+    - RunAzCliWriteCommands
+  deny:
+    - RunAzCliWriteCommands(*caldova-pharmacy-showcase-orders-rg*)
+    - RunAzCliWriteCommands(*caldova-pharmacy-showcase-risk-rg*)

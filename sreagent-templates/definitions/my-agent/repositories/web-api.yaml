@@ -1,0 +1,5 @@
+name: web-api
+url: ${repositoryUrl}
+type: GitHub
+branch: main
+description: Source code of the web API.

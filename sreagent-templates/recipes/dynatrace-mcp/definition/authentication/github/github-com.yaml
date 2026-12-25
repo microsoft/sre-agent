@@ -1,0 +1,6 @@
+scope:
+  githubDomain: github.com
+authType: GitHubApp
+clientId: ${githubAppClientId}
+privateKeySecretUri: ${privateKeySecretUri}
+keyVaultManagedIdentityId: ${existingUamiId}

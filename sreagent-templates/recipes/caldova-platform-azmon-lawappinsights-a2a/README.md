@@ -49,3 +49,25 @@ Create the three assignment groups in ServiceNow before applying the recipes: `C
 `roles.yaml` grants the Platform agent's managed identity Reader on the Orders and Medication Risk resource groups, so it can confirm root causes there without asking for user authorization. It still cannot write there.
 
 All Azure reads are allowed, while every `RunAzCliWriteCommands` call requires approval. A deterministic `PreToolUse` command hook blocks writes unless every explicit resource-group target is `caldova-pharmacy-showcase-platform-rg`; shell chaining, raw REST, deployments, RBAC, resource moves, missing resource-group arguments, and out-of-scope resource IDs are denied. Orders and Medication Risk writes must be delegated to their owning agents.
+
+## Configure with an agent definition (preview)
+
+The easy way: keep this agent's configuration as one folder, [`definition/`](definition/), dry run it and apply it.
+Prefer scripts? Nothing changes: `config/` and `deploy.sh` work as before.
+
+| | Scripts (`config/`) | Definition (`definition/`): new, easier |
+|---|---|---|
+| What you edit | Paired YAML and Markdown files in `config/` and `automations/` | One file per resource, in one folder |
+| How you apply | `./bin/deploy.sh <dir>/` | **Upload definition** in Agent Canvas, or `./bin/apply-definition.sh` |
+| Check before applying | `deploy.sh <dir>/ --dry-run` assembles the files locally | A dry run on the agent checks every file; nothing changes until you apply |
+| Reapply | Redeploys when files changed | Matching resources report `Unchanged`; an apply never deletes |
+| Not covered | Nothing | Creating the agent, connectors, the incident platform, A2A connections: keep using the scripts |
+
+Create the agent with the scripts, then from `sreagent-templates/`:
+
+```bash
+./bin/apply-definition.sh -s <subscription-id> -g <resource-group> -n <agent-name> \
+  recipes/caldova-platform-azmon-lawappinsights-a2a/definition
+```
+
+[definition/README.md](definition/README.md) lists the parameters and what changed from `config/`.

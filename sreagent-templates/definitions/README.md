@@ -1,62 +1,88 @@
 # Agent definitions (preview)
 
-An [agent definition](https://sre.azure.com/docs/capabilities/agent-definitions) is a folder of
-files that describes an agent's configuration: skills, custom agents, hooks, triggers,
-connectors and more, one file per resource. You check it with a dry run, then apply it to an
-existing agent. An apply creates or updates the resources in the folder, leaves everything else
-as it is, and never deletes.
+The easy way to configure an agent: keep its configuration as one folder, dry run it, apply it.
 
-Agent definitions are in preview.
+An [agent definition](https://sre.azure.com/docs/capabilities/agent-definitions) is a folder with one
+file per resource: shared instructions, custom agents, skills, hooks, triggers, repositories and
+more.
 
-## How definitions relate to recipes
+- **One folder.** Review it in a pull request like any other code.
+- **One command or upload.** Apply it with `bin/apply-definition.sh` or **Upload definition** in
+  Agent Canvas.
+- **Dry run first.** A dry run checks every file against the agent before anything changes.
+- **Safe to reapply.** Applying the same folder again leaves matching resources `Unchanged`. An
+  apply never deletes.
+- **No secrets in files.** Credentials are `secureString` parameters that you supply when you apply.
+- **Start from what you have.** **Download definition** in Agent Canvas gives you the agent's
+  current configuration as a definition at any time.
 
-A [recipe](../recipes/) creates an agent and its starting configuration with scripts. A
-definition manages configuration only, as one folder with a dry run. They work together:
+Prefer scripts? Nothing changes: the [recipes](../recipes/), `config/` and `deploy.sh` work as before.
 
-1. Create the agent with a recipe, as today.
-2. In Agent Canvas, select **Download definition** to get the agent's configuration as a
-   definition, and keep it in Git.
-3. Apply workflow templates, such as the ones below, to add a workflow on top.
+## Start here: my-agent
 
-Recipes, deploy scripts and backends don't change. [azmon-lawappinsights](azmon-lawappinsights/)
-shows the same recipe's configuration in both formats.
+[my-agent/](my-agent/) is a complete example for a web API: shared instructions, test and prod
+parameters, two custom agents, three skills, a built-in agent customization, a hook, a response
+plan, a paused scheduled task and a repository. Copy it and make it yours.
 
-| Recipe file | Definition equivalent |
+## Workflow templates
+
+A workflow template adds one workflow to any existing agent. Following
+[Package a Workflow](https://sre.azure.com/docs/capabilities/deploy/package-a-workflow), each has a
+`sreagent.md` without a body, so the agent's shared instructions stay as they are; no
+`settings.yaml`; names that start with the template's name; and a schedule created paused.
+
+| Template | Adds |
+|---|---|
+| [templates/pr-review](templates/pr-review/) | A read-only pull-request reviewer with a weekday schedule |
+| [templates/memory-curation](templates/memory-curation/) | A read-only audit of the agent's memory with a weekly schedule |
+
+## Recipes with a definition
+
+Each of these recipes keeps its `config/` for the scripts and adds a `definition/` folder with the
+same configuration as an agent definition. Create the agent with the recipe's scripts, then apply
+its `definition/`.
+
+| Recipe | Definition |
+|---|---|
+| [azmon-lawappinsights](../recipes/azmon-lawappinsights/) | [definition/](../recipes/azmon-lawappinsights/definition/) |
+| [azuretoaws-sre-agent](../recipes/azuretoaws-sre-agent/) | [definition/](../recipes/azuretoaws-sre-agent/definition/) |
+| [caldova-medication-risk-azmon-lawappinsights-a2a](../recipes/caldova-medication-risk-azmon-lawappinsights-a2a/) | [definition/](../recipes/caldova-medication-risk-azmon-lawappinsights-a2a/definition/) |
+| [caldova-orders-azmon-lawappinsights-a2a](../recipes/caldova-orders-azmon-lawappinsights-a2a/) | [definition/](../recipes/caldova-orders-azmon-lawappinsights-a2a/definition/) |
+| [caldova-platform-azmon-lawappinsights-a2a](../recipes/caldova-platform-azmon-lawappinsights-a2a/) | [definition/](../recipes/caldova-platform-azmon-lawappinsights-a2a/definition/) |
+| [dynatrace-mcp](../recipes/dynatrace-mcp/) | [definition/](../recipes/dynatrace-mcp/definition/) |
+| [dynatrace-servicenow](../recipes/dynatrace-servicenow/) | [definition/](../recipes/dynatrace-servicenow/definition/) |
+| [law-dynatrace-github-httptrigger-prvalidation](../recipes/law-dynatrace-github-httptrigger-prvalidation/) | [definition/](../recipes/law-dynatrace-github-httptrigger-prvalidation/definition/) |
+| [pagerduty-law-vmcosmos](../recipes/pagerduty-law-vmcosmos/) | [definition/](../recipes/pagerduty-law-vmcosmos/definition/) |
+
+[minimal](../recipes/minimal/) has no `definition/`: its only configuration is a common prompt,
+which definitions don't cover.
+
+### How recipe files map to a definition
+
+| Recipe file | Definition file |
 |---|---|
 | `config/skills/*.yaml` + `.md` | `skills/<name>/SKILL.md` |
 | `config/subagents/*` | `custom-agents/<name>.md` |
 | `config/hooks/*` | `hooks/<name>.yaml` |
 | `config/repos/*` | `repositories/<name>.yaml` |
-| `config/github-domains/*` | `authentication/github/<name>.yaml` (GitHub App or PAT; OAuth sign-in stays interactive) |
+| `config/github-domains/*` | `authentication/github/<label>.yaml` (GitHub App or PAT; OAuth sign-in stays in the portal) |
 | `automations/incident-filters/*` | `triggers/response-plans/<name>.yaml` |
 | `automations/scheduled-tasks/*` | `triggers/scheduled-tasks/<name>.md` |
-| `connectors.json` | `connectors/<name>.yaml` is supported, but recipes create connectors with the agent's identity and role assignments, so keep them in the create step |
-| `agent.json`, `roles.yaml` | None: the agent, identity, model and role assignments come from the create step |
-| `config/common-prompts/*`, `automations/incident-platforms/*` | None: keep using the recipe |
+| `automations/http-triggers/*` | `triggers/http/<name>.md` |
+| `tool-permissions.json` | `settings.yaml` (`toolPermissions`) |
+| `connectors.json` | `connectors/<name>.yaml` is supported, but recipes create connectors with the agent's identity, role assignments and secrets, so they stay in the create step |
+| `agent.json`, `roles.yaml`, `a2a.json` | None: the agent, identities, role assignments and A2A connections come from the create step |
+| `config/common-prompts/*`, `automations/incident-platforms/*`, `data/` | None: common prompts, incident platforms and knowledge files aren't part of the definition format |
 
 For every file and field, see the
 [Agent Definition Reference](https://sre.azure.com/docs/reference/agent-definitions).
-
-## What's here
-
-| Folder | Kind | Adds |
-|---|---|---|
-| [azmon-lawappinsights](azmon-lawappinsights/) | Full configuration | The azmon-lawappinsights recipe's skills, custom agents, hooks, response plan, scheduled task, repository and GitHub authentication |
-| [pr-review](pr-review/) | Workflow template | A read-only pull-request reviewer with a paused weekday schedule |
-| [memory-curation](memory-curation/) | Workflow template | A read-only audit of the agent's memory with a paused weekly schedule |
-
-A workflow template is a definition that adds one workflow to any existing agent. Following
-[Package a Workflow](https://sre.azure.com/docs/capabilities/deploy/package-a-workflow), each
-one has a `sreagent.md` without a body, so the agent's shared instructions are preserved; no
-`settings.yaml`; names that start with the template's name; and schedules that start paused.
-Each folder's README lists its parameters and permissions, and how to remove it.
 
 ## Apply a definition
 
 Applying requires the **SRE Agent Administrator** role on the agent.
 
 **Agent Canvas:** in the [SRE Agent portal](https://sre.azure.com), open the agent's
-**Agent Canvas**, select **Upload definition**, and select the folder. Review the dry run, then
+**Agent Canvas**, select **Upload definition** and select the folder. Review the dry run, then
 select **Apply definition**.
 
 **Script:** [`bin/apply-definition.sh`](../bin/apply-definition.sh) packs the folder, runs a dry
@@ -68,11 +94,11 @@ cd sreagent-templates
 
 # Dry run only: changes nothing
 ./bin/apply-definition.sh -s <subscription-id> -g <resource-group> -n <agent-name> \
-  definitions/pr-review --param repositoryUrl=https://github.com/<org>/<repo> --dry-run-only
+  definitions/my-agent --environment test --dry-run-only
 
 # Dry run, then apply
 ./bin/apply-definition.sh -s <subscription-id> -g <resource-group> -n <agent-name> \
-  definitions/pr-review --param repositoryUrl=https://github.com/<org>/<repo>
+  definitions/my-agent --environment test
 ```
 
 | Option | Meaning |
