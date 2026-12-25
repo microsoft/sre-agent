@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Preserve AWS read-only queries and existing Bicep parameter compatibility.
 - Discover available Azure SRE Agent regions from the selected subscription in Bash and PowerShell workflows, with all 20 live regions as the offline fallback.
 - Made `export-agent.sh` detect and install PyYAML before export, with an isolated-environment fallback and actionable failure guidance.
+- `new-agent` and `add-recipe` (Bash and PowerShell) again treat a `{{key:bool}}` value such as a Log Analytics or Application Insights resource ID as `true`; only empty and false-style values (`false`, `0`, `no`, `n`, `off`) are `false`. Since the Agent 365 change, a resource ID stopped generation with "must be a boolean value".
+- Recipe dry-run tests report the Terraform plan as skipped, not failed, when no Azure login is available; the generated Terraform variables are still checked.
 
 ## [1.0.0] — 2026-05-07
 

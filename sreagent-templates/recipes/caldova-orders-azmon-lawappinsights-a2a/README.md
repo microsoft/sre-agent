@@ -2,7 +2,7 @@
 
 Application-team SRE Agent for Caldova Pharmacy prescription ordering and fulfillment. It accepts A2A work only from the Caldova platform agent.
 
-## Create
+## Quick Start
 
 ```bash
 ./bin/new-agent.sh --recipe caldova-orders-azmon-lawappinsights-a2a --non-interactive \
@@ -19,6 +19,35 @@ Application-team SRE Agent for Caldova Pharmacy prescription ordering and fulfil
 ```
 
 This recipe contains no skills, knowledge documents, or diagnostic instructions. All Azure reads are allowed, while every `RunAzCliWriteCommands` call requires approval. A deterministic `PreToolUse` command hook blocks writes unless every explicit resource-group target is `caldova-pharmacy-showcase-orders-rg`.
+
+## Parameters
+
+| Param | Required | Default | Description |
+|---|---|---|---|
+| agentName | ✅ | `caldova-orders-sre` | Agent name |
+| resourceGroup | ✅ | `caldova-agents-rg` | Resource group for the agents |
+| location | ✅ | `westus2` | Region |
+| targetRGs | ✅ | `caldova-pharmacy-showcase-orders-rg,caldova-pharmacy-showcase-platform-rg` | Orders and shared-observability resource groups to monitor (comma-separated) |
+| lawId | ✅ | | Orders Log Analytics workspace resource ID |
+| appInsightsId | ✅ | | Orders Application Insights resource ID |
+| appInsightsAppId | ✅ | | Orders Application Insights Application ID |
+| enableServiceNow | | `false` | Configure ServiceNow incident intake (see below) |
+| snowInstance | when ServiceNow is on | | ServiceNow instance URL, such as `https://dev123456.service-now.com` |
+| snowUser | when ServiceNow is on | | ServiceNow API username |
+| snowPassword | when ServiceNow is on | | ServiceNow password (secret) |
+| snowAssignmentGroup | when ServiceNow is on | | `sys_id` of the `Caldova Orders SRE` assignment group |
+| modelProvider | | `Anthropic` | AI model provider: `Anthropic` or `Azure OpenAI` |
+
+## What You Get
+
+| Category | Items |
+|---|---|
+| **Connectors** | Application Insights, Log Analytics, Azure Monitor |
+| **Subagents** | servicenow-orders-responder (when ServiceNow is on) |
+| **Hooks** | team-resource-group-write-guard |
+| **Incident response** | ServiceNow incident platform and the `caldova-servicenow-orders` response plan (when ServiceNow is on) |
+| **A2A** | Incoming from `caldova-platform-sre` only |
+| **Tool permissions** | Azure CLI reads allowed; Azure CLI writes need approval and are denied in the Platform and Medication Risk resource groups |
 
 ## Optional ServiceNow hand-off
 

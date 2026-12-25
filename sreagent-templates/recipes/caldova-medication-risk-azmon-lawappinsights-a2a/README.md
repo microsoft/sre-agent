@@ -2,7 +2,7 @@
 
 Application-team SRE Agent for Caldova Pharmacy medication-safety decisions. It accepts A2A work only from the Caldova platform agent.
 
-## Create
+## Quick Start
 
 ```bash
 ./bin/new-agent.sh --recipe caldova-medication-risk-azmon-lawappinsights-a2a --non-interactive \
@@ -19,6 +19,35 @@ Application-team SRE Agent for Caldova Pharmacy medication-safety decisions. It 
 ```
 
 This recipe contains no skills, knowledge documents, or diagnostic instructions. All Azure reads are allowed, while every `RunAzCliWriteCommands` call requires approval. A deterministic `PreToolUse` command hook blocks writes unless every explicit resource-group target is `caldova-pharmacy-showcase-risk-rg`.
+
+## Parameters
+
+| Param | Required | Default | Description |
+|---|---|---|---|
+| agentName | ✅ | `caldova-medication-risk-sre` | Agent name |
+| resourceGroup | ✅ | `caldova-agents-rg` | Resource group for the agents |
+| location | ✅ | `westus2` | Region |
+| targetRGs | ✅ | `caldova-pharmacy-showcase-risk-rg,caldova-pharmacy-showcase-platform-rg` | Medication Risk and shared-observability resource groups to monitor (comma-separated) |
+| lawId | ✅ | | Medication Risk Log Analytics workspace resource ID |
+| appInsightsId | ✅ | | Medication Risk Application Insights resource ID |
+| appInsightsAppId | ✅ | | Medication Risk Application Insights Application ID |
+| enableServiceNow | | `false` | Configure ServiceNow incident intake (see below) |
+| snowInstance | when ServiceNow is on | | ServiceNow instance URL, such as `https://dev123456.service-now.com` |
+| snowUser | when ServiceNow is on | | ServiceNow API username |
+| snowPassword | when ServiceNow is on | | ServiceNow password (secret) |
+| snowAssignmentGroup | when ServiceNow is on | | `sys_id` of the `Caldova Medication Risk SRE` assignment group |
+| modelProvider | | `Anthropic` | AI model provider: `Anthropic` or `Azure OpenAI` |
+
+## What You Get
+
+| Category | Items |
+|---|---|
+| **Connectors** | Application Insights, Log Analytics, Azure Monitor |
+| **Subagents** | servicenow-medication-risk-responder (when ServiceNow is on) |
+| **Hooks** | team-resource-group-write-guard |
+| **Incident response** | ServiceNow incident platform and the `caldova-servicenow-medication-risk` response plan (when ServiceNow is on) |
+| **A2A** | Incoming from `caldova-platform-sre` only |
+| **Tool permissions** | Azure CLI reads allowed; Azure CLI writes need approval and are denied in the Platform and Orders resource groups |
 
 ## Optional ServiceNow hand-off
 
