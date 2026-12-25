@@ -155,6 +155,14 @@ Each incoming caller expands to allowlist entries for its system-assigned and us
 
 > **Want a recipe for a different platform?** [Open a recipe request](https://github.com/microsoft/sre-agent/issues/new?template=recipe_request.md).
 
+## Configure with an agent definition (preview)
+
+An [agent definition](https://sre.azure.com/docs/capabilities/agent-definitions) manages an existing agent's configuration (skills, custom agents, hooks, triggers and more) as one folder of files, checked with a dry run before anything changes. Create the agent with a recipe as above, then use [definitions/](definitions/) to compare a recipe with its definition, add workflow templates, and see how each recipe file maps to a definition file.
+
+```bash
+./bin/apply-definition.sh -s $SUB -g rg-my-agent -n my-agent definitions/memory-curation
+```
+
 ## CLI
 
 | Command | Purpose |
