@@ -220,7 +220,9 @@ directly, pass `createAgentResourceGroup=false` for an existing group.
 
 ## Terraform
 
-Uses the `azapi` provider for `Microsoft.App/agents`. Same config directory, same results as Bicep.
+Uses the `azapi` provider for the control-plane agent resource (`Microsoft.App/agents`). Same config directory, same results as Bicep.
+
+To manage data-plane resources in Terraform, pair this stack with [`microsoft/sreagent`](https://registry.terraform.io/providers/microsoft/sreagent/latest) ([source](https://github.com/microsoft/terraform-provider-sreagent)) in a separate root module. It covers subagents, skills, tools, response plans, and HTTP triggers. See [`labs/zava-aks-postgres/terraform`](../labs/zava-aks-postgres/terraform/README.md) for a working example.
 
 ```bash
 # Create + deploy (identical to Bicep flow)
