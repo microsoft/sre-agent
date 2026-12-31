@@ -100,7 +100,7 @@ compare_items() {
     for f in "${config_dir}"/*.yaml; do
       [[ -f "$f" ]] || continue
       local name
-      name=$(python3 -c "import yaml,sys; d=yaml.safe_load(open('$f')); print(d.get('metadata',{}).get('name','') or d.get('name',''))" 2>/dev/null)
+      name=$(python3 -c 'import yaml,sys; d=yaml.safe_load(open(sys.argv[1])); print(d.get("metadata",{}).get("name","") or d.get("name",""))' "$f" 2>/dev/null)
       [[ -n "$name" ]] && config_names="${config_names} ${name}"
     done
   fi
@@ -202,20 +202,20 @@ FILTER_DIR="${CONFIG_DIR}/automations/incident-filters"
 if [[ -d "$FILTER_DIR" ]]; then
   for f in "${FILTER_DIR}"/*.yaml; do
     [[ -f "$f" ]] || continue
-    local_name=$(python3 -c "import yaml,sys; d=yaml.safe_load(open('$f')); print(d.get('metadata',{}).get('name',''))" 2>/dev/null)
+    local_name=$(python3 -c 'import yaml,sys; d=yaml.safe_load(open(sys.argv[1])); print(d.get("metadata",{}).get("name",""))' "$f" 2>/dev/null)
     [[ -z "$local_name" ]] && continue
     if echo "$DEPLOYED_FILTERS" | grep -qw "$local_name"; then
       # Compare key fields
       deployed=$(echo "$DEPLOYED_FILTERS_JSON" | jq -c --arg n "$local_name" '[.[] | select(.id == $n)][0] // {}' 2>/dev/null)
-      local_spec=$(python3 -c "
+      local_spec=$(python3 -c '
 import yaml,json,sys
-d=yaml.safe_load(open('$f'))
-s=d.get('spec',{})
-# Remove fields the API doesn't return or that are metadata
-for k in ['customInstructions','incidentPlatform','maxAutomatedInvestigationAttempts']:
+d=yaml.safe_load(open(sys.argv[1]))
+s=d.get("spec",{})
+# Remove metadata fields and fields absent from the API response
+for k in ["customInstructions","incidentPlatform","maxAutomatedInvestigationAttempts"]:
   s.pop(k,None)
 print(json.dumps(s))
-" 2>/dev/null)
+' "$f" 2>/dev/null)
       diffs=""
       for key in agentMode deepInvestigationEnabled isEnabled; do
         local_val=$(echo "$local_spec" | jq -r --arg k "$key" '.[$k] // empty' 2>/dev/null)
@@ -225,7 +225,7 @@ print(json.dumps(s))
         fi
       done
       # Check handler customInstructions
-      local_ci=$(python3 -c "import yaml,sys; d=yaml.safe_load(open('$f')); print(d.get('spec',{}).get('customInstructions',''))" 2>/dev/null)
+      local_ci=$(python3 -c 'import yaml,sys; d=yaml.safe_load(open(sys.argv[1])); print(d.get("spec",{}).get("customInstructions",""))' "$f" 2>/dev/null)
       deploy_ci=$(echo "$DEPLOYED_HANDLERS_JSON" | jq -r --arg n "$local_name" '[.[] | select(.incidentFilterId == $n)][0].customInstructions // ""' 2>/dev/null)
       if [[ -n "$local_ci" && "$local_ci" != "$deploy_ci" ]]; then
         diffs="${diffs} customInstructions:changed"

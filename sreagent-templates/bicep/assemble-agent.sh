@@ -69,22 +69,22 @@ fi
 # This function reads the file and inlines its content.
 resolve_file_refs() {
   local json="$1" base_dir="$2"
-  python3 -c "
+  python3 -c '
 import json, sys, os
-base = '$base_dir'
-data = json.loads('''$json''') if isinstance('''$json''', str) else json.load(sys.stdin)
+base = sys.argv[1]
+data = json.load(sys.stdin)
 def resolve(obj):
     if isinstance(obj, str):
-        # Check if it's a relative path to a file in config/
-        for prefix in ['skills/', 'subagents/', 'common-prompts/']:
-            if obj.startswith(prefix) and obj.endswith(('.md', '.txt')):
-                for config_base in ['config']:
+        # Check for a relative path to a file in config/
+        for prefix in ["skills/", "subagents/", "common-prompts/"]:
+            if obj.startswith(prefix) and obj.endswith((".md", ".txt")):
+                for config_base in ["config"]:
                     path = os.path.join(base, config_base, obj)
                     if os.path.isfile(path):
                         with open(path) as f:
                             return f.read()
         # Also handle _file: prefix (legacy)
-        if obj.startswith('_file:'):
+        if obj.startswith("_file:"):
             path = os.path.join(base, obj[6:])
             if os.path.isfile(path):
                 with open(path) as f:
@@ -96,7 +96,7 @@ def resolve(obj):
         return [resolve(v) for v in obj]
     return obj
 print(json.dumps(resolve(data)))
-" 2>/dev/null || echo "$json"
+' "$base_dir" <<< "$json" 2>/dev/null || echo "$json"
 }
 
 # ── Helper: collect all YAML (or JSON) files from a config subdirectory into a JSON array ──
@@ -112,12 +112,12 @@ collect_config() {
       for f in "${full}"/*.yaml "${full}"/*.yml; do
         [[ -f "$f" ]] || continue
         local item
-        item=$(python3 -c "
+        item=$(python3 -c '
 import sys, yaml, json
-with open('$f') as fh:
+with open(sys.argv[1]) as fh:
     data = yaml.safe_load(fh)
 print(json.dumps(data))
-" 2>/dev/null) || continue
+' "$f" 2>/dev/null) || continue
         items=$(echo "$items" | jq -c --argjson i "$item" '. + [$i]')
       done
       # Also read JSON files (for backward compat)

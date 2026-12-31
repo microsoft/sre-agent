@@ -79,6 +79,9 @@ jobs:
           fi
           echo "✅ All scripts pass syntax check"
 
+      - name: Role setup unit tests
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
+
       - name: Governance hook regressions
         run: |
           python3 tests/test-governance-hooks.py

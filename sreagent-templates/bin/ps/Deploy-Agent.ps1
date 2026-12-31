@@ -768,115 +768,16 @@ if ($RolesFile -and (Test-Path $RolesFile)) {
     }
     Write-Host ''
 
-    # Use python3 for YAML parsing (same approach as bash version)
-    $pyScript = @"
-import yaml, sys, os, subprocess
-
-uami = '$UamiPrincipal'
-sub = '$SubscriptionId'
-rg = '$ResourceGroup'
-ag = '$AgentName'
-loc = '$Location'
-
-with open(r'$RolesFile') as f:
-    data = yaml.safe_load(f)
-
-for role in (data.get('roles') or []):
-    rtype = role.get('type', 'manual')
-    name = role.get('name', 'unnamed')
-    instructions = role.get('instructions', '')
-
-    if rtype == 'azure-role':
-        scope = role.get('scope', '')
-        role_id = role.get('role_definition_id', '')
-        print(f'  Granting Azure role: {name}')
-        cmd = f'az role assignment create --assignee-object-id {uami} --assignee-principal-type ServicePrincipal --role "{role_id}" --scope "{scope}"'
-        print(f'    Command: {cmd}')
-        if uami:
-            os.system(cmd)
-        else:
-            print('    SKIPPED - UAMI principal ID not available')
-
-    elif rtype == 'adx-principal':
-        scope = role.get('scope', '')
-        adx_role = role.get('role', 'Viewer')
-        print(f'  Granting ADX role: {name} ({adx_role})')
-        parts = scope.split('/databases/')
-        if len(parts) == 2 and uami:
-            cluster_url = parts[0]
-            db = parts[1]
-            cluster_name = cluster_url.split('/')[-1]
-            cmd = (
-                f'az kusto database-principal-assignment create '
-                f'--cluster-name "{cluster_name}" --database-name "{db}" '
-                f'--principal-id "{uami}" --principal-type App --role "{adx_role}" '
-                f'--principal-assignment-name "sre-agent-{ag}" --subscription "{sub}" 2>NUL '
-                f'|| az kusto database add-principal --cluster-name "{cluster_name}" '
-                f'--database-name "{db}" --value name="sre-agent-{ag}" type="App" '
-                f'app-id="{uami}" role="{adx_role}" 2>NUL'
-            )
-            if os.system(cmd) == 0:
-                print(f'    ADX {adx_role} granted on {db}')
-            else:
-                print(f'    Could not auto-grant. Run manually:')
-                print(f'    az kusto database add-principal --cluster-name "{cluster_name}" --database-name "{db}" --value name="sre-agent-{ag}" type="App" app-id="{uami}" role="{adx_role}"')
-        else:
-            print(f'    Run manually after deploy - scope: {scope}')
-
-    elif rtype == 'token':
-        env_var = role.get('env_var', '')
-        print(f'  Token required: {name}')
-        if env_var:
-            print(f'    Set in connectors.secrets.env: {env_var}=<value>')
-        if instructions:
-            for line in instructions.strip().split('\n'):
-                print(f'    {line}')
-
-    elif rtype == 'manual':
-        print(f'  Manual setup required: {name}')
-        if instructions:
-            for line in instructions.strip().split('\n'):
-                print(f'    {line}')
-        if uami:
-            print(f'    UAMI principal ID: {uami}')
-
-    elif rtype == 'api-connection':
-        api_name = role.get('api', '')
-        conn_name = f'{ag}-{api_name}'
-        print(f'  Creating API connection: {name} ({api_name})')
-        create_cmd = (
-            f'az resource create '
-            f'--resource-group "{rg}" '
-            f'--resource-type "Microsoft.Web/connections" '
-            f'--name "{conn_name}" '
-            f'--location "{loc}" '
-            f'--properties \'{{"displayName":"{name}","api":{{"id":"/subscriptions/{sub}/providers/Microsoft.Web/locations/{loc}/managedApis/{api_name}"}}}}\' '
-            f'--api-version 2016-06-01'
-        )
-        print(f'    Creating connection resource...')
-        if os.system(create_cmd) == 0:
-            consent_cmd = (
-                f'az rest --method POST '
-                f'--url "/subscriptions/{sub}/resourceGroups/{rg}/providers/Microsoft.Web/connections/{conn_name}/listConsentLinks?api-version=2016-06-01" '
-                f'--body \'{{"parameters":[{{"parameterName":"token","redirectUrl":"https://portal.azure.com"}}]}}\' '
-                f'--query "value[0].link" -o tsv 2>NUL'
-            )
-            result = subprocess.run(consent_cmd, shell=True, capture_output=True, text=True)
-            consent_url = result.stdout.strip()
-            if consent_url:
-                print(f'    Connection created. Open this URL to sign in:')
-                print(f'    {consent_url}')
-            else:
-                print(f'    Connection created. Get consent URL from portal:')
-                print(f'    Portal -> Resource Group -> {conn_name} -> Edit API Connection -> Authorize')
-        else:
-            print(f'    Failed to create connection. Create manually in portal.')
-
-    print()
-"@
-
+    # Role setup runs in a shared helper that validates roles.yaml values and calls az with an
+    # argument list (no shell). Inputs are passed as arguments, never interpolated into code.
+    $applyRoles = Join-Path (Split-Path $PSScriptRoot -Parent) 'lib/apply_roles.py'
     try {
-        $pyScript | python3 -
+        & python3 $applyRoles --roles-file $RolesFile --uami "$UamiPrincipal" `
+            --subscription $SubscriptionId --resource-group $ResourceGroup `
+            --agent $AgentName --location $Location
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host '  Some roles.yaml entries were not applied (python3 + pyyaml required; see messages above)'
+        }
     } catch {
         Write-Host '  Could not process roles.yaml (python3 + pyyaml required)'
     }
