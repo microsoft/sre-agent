@@ -81,7 +81,10 @@ terraform apply
 cd ../scripts
 .\deploy-app.ps1
 
-# 4. Create the skill and HTTP Trigger in SRE Agent (see IMPLEMENTATION-GUIDE.md Steps 3-6)
+# 4. Create the skill and HTTP Trigger in SRE Agent:
+#    - Automated (Terraform): cd ../terraform-sreagent && terraform init && terraform apply
+#      then set sre_agent_trigger_url in ../terraform/terraform.tfvars to `terraform output -raw trigger_url`
+#    - Manual (Portal): see IMPLEMENTATION-GUIDE.md Steps 3-6
 
 # 5. Generate load (creates incident data in App Insights)
 .\generate-load.ps1
