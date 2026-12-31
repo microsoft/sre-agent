@@ -391,7 +391,7 @@ Use these read-only UI checks. Do not create a GitHub issue or send a test email
 6. Go to **Build + setup** > **Extensions** > **Connectors** and confirm the Outlook and GitHub connections show a healthy state.
 7. Go to **Build + setup** > **Extensions** > **Global Hooks** and confirm `evidence-checklist` is enabled for the Stop event.
 8. Go to **Build + setup** > **Extensions** > **Tools** > **Advanced Permissions** and confirm the configured allow, ask, and deny patterns.
-9. Go to **Build + setup** > **Extensions** > **Skill Builder** and confirm `sre-agent-self-configure` is present with its three Azure CLI tools.
+9. Go to **Builder** > **Agent Canvas** and confirm `sre-agent-self-configure` is present with its three Azure CLI tools.
 10. Go to **Incidents** and confirm Azure Monitor is connected. Common prompts do not have a current portal page; the post-deployment verifier checks `onboardinglab-safety` through the agent API.
 
 </details>
@@ -644,8 +644,8 @@ Windows:
 
 **Checkpoint: verify the workflow**
 
-1. Go to **Build + setup** > **Extensions** > **Skill Builder** and confirm the three incident workflow skills are present.
-2. Go to **Build + setup** > **Workflows** and confirm the `alert-investigator` subagent is present. It must include the discovered telemetry query tool, `PlotAreaChartWithCorrelation`, and `PlotBarChart`.
+1. Go to **Builder** > **Agent Canvas** and confirm the three incident workflow skills are present.
+2. Go to **Builder** > **Agent Canvas** and confirm the `alert-investigator` subagent is present. It must include the discovered telemetry query tool, `PlotAreaChartWithCorrelation`, and `PlotBarChart`.
 3. In **Workflows**, confirm the `alert-investigation` response plan routes Azure Monitor Sev1 and Sev2 incidents to the `alert-investigator` subagent in Review mode.
 
 ## Architecture and responsibilities

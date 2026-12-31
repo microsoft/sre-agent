@@ -60,7 +60,7 @@ resource ID from the URL case-sensitively.
 | Incidents, including Connect an incident platform | Incidents | `/views/incidents` |
 | Triggers & response plans | Incidents > Triggers & response plans | `/views/incidents/triggersAndResponsePlans` |
 | Scheduled tasks and HTTP triggers | Automation | `/views/automation` |
-| Agent Canvas | Build + setup > Workflows > Agent Canvas | `/views/workflows/subAgentBuilder` |
+| Agent Canvas | Builder > Agent Canvas | `/views/workflows/subAgentBuilder` |
 | Code access | Build + setup > Context > Code access | `/views/context/codeAccess` |
 | Knowledge sources | Build + setup > Context > Knowledge sources | `/views/context/knowledgeSources` |
 | Managed resources | Build + setup > Context > Managed resources | `/views/context/managedResourcesGroups` |
@@ -831,8 +831,9 @@ portal.
 
 | Step | Label | How |
 | --- | --- | --- |
+| Create a custom agent with a name and instructions | Portal | Builder > Agent Canvas > "+ Create subagent". |
 | Create a custom agent with a name and instructions | CLI | `az sre subagent create`, below. Instructions must be at least 50 characters. |
-| Refine with AI and View AI suggestions | Portal | Agent Canvas (`/views/workflows/subAgentBuilder`) > Create > Custom Agent. |
+| Refine with AI and View AI suggestions | Portal | The "+ Create subagent" dialog's Refine with AI / View AI suggestions. |
 | Choose skills and tools | CLI | `allowedSkills`, `tools` and `mcpTools` in `--value`. |
 | Add a hook that runs a script before every tool call | CLI | `--pre-tool-use-script-file <script>` |
 | Add other hooks | Portal | Agent Canvas, the subagent > Manage Hooks. |
@@ -859,6 +860,7 @@ Learn: [Create a skill](https://learn.microsoft.com/azure/sre-agent/create-skill
 
 | Step | Label | How |
 | --- | --- | --- |
+| Create the skill: name, description and SKILL.md instructions | Portal | Builder > Agent Canvas > "+ Create skill". |
 | Create the skill: name, description and SKILL.md instructions | CLI | `az sre skill create`, below, with the tutorial's SKILL.md. |
 | Choose tools | CLI | `--tools`, a space-separated list of tool names. |
 | Add supporting files | Portal | Agent Canvas, the skill > Files. `az sre skill create` uploads only SKILL.md. |

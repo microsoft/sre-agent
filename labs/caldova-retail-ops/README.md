@@ -377,7 +377,7 @@ In **Agent consumption**, filter by **Chats** or **Scheduled tasks**, open a com
 
 ### Agent Canvas and Skill Builder
 
-Explore **Build + setup > Agent Canvas** and **Skills**. You don't need to write skill files manually — chat with the agent. For example:
+Explore **Builder > Agent Canvas** (use **+ Create skill** / **+ Create subagent**). You don't need to write skill files manually — chat with the agent. For example:
 
 ```text
 Help me build a reusable skill for troubleshooting web-service issues. Cover HTTP errors, latency, timeouts, DNS/TLS, application and dependency logs, recent changes, and testing recovery from the user's perspective. Ask about my environment and team procedures, draft the skill, and help me refine it before I create and try it. Do not change application resources.

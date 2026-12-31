@@ -14,7 +14,7 @@ Review it before saving. Use the deployed agent's self-configuration capability
 only if it can read the target and obtain normal approval. If it cannot, stop
 that path. Do not grant broader access merely to finish the exercise.
 
-The authorized learner can use **Build + setup > Extensions > Skill Builder**
+The authorized learner can use **Builder > Agent Canvas > "+ Create skill"**
 to save the reviewed content. Reopen the saved skill and compare its name and
 content with the draft. Start a new conversation and explicitly ask the agent
 to use that skill without pasting the text again.
