@@ -244,7 +244,7 @@ function ConvertTo-Yaml {
     process { if ($Json) { $inputLines.Add($Json) } }
     end {
         $fullJson = $inputLines -join "`n"
-        $result = $fullJson | python3 -c @"
+        $result = $fullJson | python3 -c @'
 import sys, json, yaml
 
 def strip_nulls(obj):
@@ -257,7 +257,7 @@ def strip_nulls(obj):
 data = json.load(sys.stdin)
 data = strip_nulls(data)
 yaml.dump(data, sys.stdout, default_flow_style=False, sort_keys=False, allow_unicode=True)
-"@
+'@
         if ($LASTEXITCODE -ne 0 -or -not $result) {
             throw "python3 YAML conversion failed (exit code: $LASTEXITCODE)"
         }
@@ -1300,12 +1300,14 @@ if ($SetOverrides.Count -gt 0) {
                 $platDir = Join-Path $EXPORT_DIR 'automations/incident-platforms'
                 if (Test-Path $platDir) {
                     Get-ChildItem -Path $platDir -Filter '*.yaml' | ForEach-Object {
-                        python3 -c @"
-import yaml
-with open('$($_.FullName)') as f: d = yaml.safe_load(f)
-d.setdefault('spec',{})['connectionKey'] = '$val'
-with open('$($_.FullName)','w') as f: yaml.dump(d, f, default_flow_style=False, sort_keys=False)
-"@ 2>$null
+                        $code = @'
+import sys, yaml
+path, value = sys.argv[1:3]
+with open(path) as f: d = yaml.safe_load(f)
+d.setdefault('spec',{})['connectionKey'] = value
+with open(path,'w') as f: yaml.dump(d, f, default_flow_style=False, sort_keys=False)
+'@
+                        python3 -c $code $_.FullName $val 2>$null
                     }
                 }
                 _log "  connectionKey -> (set in incident-platforms/*.yaml)"
@@ -1659,20 +1661,22 @@ if ($ipCount -gt 0) {
         $ptype = $INCIDENT_PLATFORMS | Invoke-Jq -Raw -Filter '.[$i].spec.platformType // .[$i].spec.incidentPlatform // ""' -ExtraArgs @('--argjson', 'i', "$i")
         if ($ptype -in @('PagerDuty', 'ServiceNow')) {
             $yamlPath = Join-Path $ipDir "${ipname}.yaml"
-            $hasKey = python3 -c @"
-import yaml
-d = yaml.safe_load(open('$yamlPath'))
+            $code = @'
+import sys, yaml
+with open(sys.argv[1]) as f: d = yaml.safe_load(f)
 print('yes' if d.get('spec',{}).get('connectionKey') else 'no')
-"@ 2>$null
+'@
+            $hasKey = python3 -c $code $yamlPath 2>$null
             if ($hasKey -ne 'yes') {
                 $envVar = "$($ptype.ToUpper())_API_KEY"
-                python3 -c @"
-import yaml
-f = '$yamlPath'
+                $code = @'
+import sys, yaml
+f = sys.argv[1]
 with open(f) as fh: d = yaml.safe_load(fh)
-d.setdefault('spec',{})['connectionKey'] = '`${$envVar}'
+d.setdefault('spec',{})['connectionKey'] = sys.argv[2]
 with open(f,'w') as fh: yaml.dump(d, fh, default_flow_style=False, sort_keys=False)
-"@ 2>$null
+'@
+                python3 -c $code $yamlPath "`${$envVar}" 2>$null
                 $secretLines += @('', "# ${ptype} API key — required for incident platform", "${envVar}=")
                 # Re-write secrets env with the new lines
                 $secretLines | Set-Content -Path $SECRETS_ENV -Encoding utf8
