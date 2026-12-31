@@ -551,10 +551,12 @@ if [[ -n "$EXTRAS" ]]; then
   RI_COUNT=$(jq '(.repoInstructions // []) | length' "$EXTRAS")
   if [[ "$KNOWLEDGE_COUNT" -gt 0 ]]; then
     _ok "${KNOWLEDGE_COUNT} knowledge document(s)"
-    # Check if localPath references exist
+    # Check if localPath references exist (they are relative to the recipe directory)
+    RECIPE_DIR=$(jq -r '.recipeDir // empty' "$EXTRAS")
+    [[ -n "$RECIPE_DIR" ]] || RECIPE_DIR="$(dirname "$EXTRAS")"
     MISSING_FILES=$(jq '[.knowledge // [] | .[] | select(.localPath != null) | select(.localPath != "") | .localPath] | map(select(. as $p | $p | test("EDIT_ME") | not))' "$EXTRAS" 2>/dev/null || echo "[]")
     for lp in $(echo "$MISSING_FILES" | jq -r '.[]' 2>/dev/null); do
-      if [[ ! -f "$lp" ]]; then
+      if [[ ! -f "${RECIPE_DIR}/${lp}" ]]; then
         _warn "Knowledge file not found: ${lp} — re-upload via portal or update localPath"
       fi
     done

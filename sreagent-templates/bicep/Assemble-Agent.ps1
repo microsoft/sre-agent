@@ -8,7 +8,8 @@
       <dir>.extras.json      — Data-plane config (for apply-extras.sh)
 
     The directory must contain agent.json. All other files are optional.
-    File references in config/ JSONs (paths to .md files) are resolved inline.
+    File references in config/ JSONs (paths to .md files) are resolved inline and
+    must stay inside the export directory.
 
 .EXAMPLE
     ./Assemble-Agent.ps1 -ConfigDir ./my-agent-export
@@ -76,6 +77,13 @@ function Get-AssemblyTempPath {
 
 # ── Load secrets into environment variables (for connector token substitution) ──
 
+# Names that change how the shell, interpreters or loaders behave are not settings.
+$ReservedEnvNames = @(
+    'PATH', 'BASH_ENV', 'ENV', 'SHELLOPTS', 'BASHOPTS', 'IFS', 'PS4', 'PROMPT_COMMAND', 'CDPATH', 'GLOBIGNORE',
+    'PERL5LIB', 'PERL5OPT', 'RUBYOPT', 'RUBYLIB', 'NODE_OPTIONS', 'NODE_PATH', 'JQ_LIBRARY_PATH',
+    'PSModulePath', 'HOME', 'TMPDIR', 'TEMP', 'TMP', 'ComSpec', 'PATHEXT', 'SystemRoot'
+)
+
 if (Test-Path $Secrets -PathType Leaf) {
     Write-Info "Loading secrets from $Secrets"
     foreach ($line in (Get-Content $Secrets)) {
@@ -85,6 +93,14 @@ if (Test-Path $Secrets -PathType Leaf) {
         if ($eqIdx -gt 0) {
             $key   = $line.Substring(0, $eqIdx)
             $value = $line.Substring($eqIdx + 1)
+            if ($key -cnotmatch '\A[A-Za-z_][A-Za-z0-9_]*\z') {
+                Write-Log 'WARN: skipped a line of the secrets file with an invalid key'
+                continue
+            }
+            if ($key -in $ReservedEnvNames -or $key -match '^(LD_|DYLD_|PYTHON|BASH_FUNC_)') {
+                Write-Log "WARN: skipped reserved name $key in the secrets file"
+                continue
+            }
             [Environment]::SetEnvironmentVariable($key, $value, 'Process')
         }
     }
@@ -92,7 +108,8 @@ if (Test-Path $Secrets -PathType Leaf) {
 
 # ── Helper: resolve file references in JSON ──
 # Config JSONs use relative paths like "skills/my-skill.md" for content fields.
-# This reads the file and inlines its content.
+# This reads the file and inlines its content. A reference that leaves the recipe
+# directory stops assembly; a missing file leaves the string unchanged.
 
 function Resolve-FileRefs {
     param([string]$Json, [string]$BaseDir)
@@ -100,23 +117,35 @@ function Resolve-FileRefs {
     $pyScript = @'
 import json, sys, os
 
-base = sys.argv[1]
-data = json.load(sys.stdin)
+base = os.path.realpath(sys.argv[1])
+data = json.load(sys.stdin.buffer)
+
+def read_inside(rel):
+    if os.path.isabs(rel):
+        raise SystemExit('file reference must be relative to the recipe: ' + rel)
+    path = os.path.realpath(os.path.join(base, rel))
+    try:
+        inside = os.path.commonpath([base, path]) == base
+    except ValueError:
+        inside = False
+    if not inside:
+        raise SystemExit('file reference resolves outside the recipe directory: ' + rel)
+    if os.path.isfile(path):
+        with open(path, encoding='utf-8') as f:
+            return f.read()
+    return None
 
 def resolve(obj):
     if isinstance(obj, str):
         for prefix in ['skills/', 'subagents/', 'common-prompts/']:
             if obj.startswith(prefix) and obj.endswith(('.md', '.txt')):
-                for config_base in ['config']:
-                    path = os.path.join(base, config_base, obj)
-                    if os.path.isfile(path):
-                        with open(path) as f:
-                            return f.read()
+                text = read_inside(os.path.join('config', obj))
+                if text is not None:
+                    return text
         if obj.startswith('_file:'):
-            path = os.path.join(base, obj[6:])
-            if os.path.isfile(path):
-                with open(path) as f:
-                    return f.read()
+            text = read_inside(obj[6:])
+            if text is not None:
+                return text
         return obj
     elif isinstance(obj, dict):
         return {k: resolve(v) for k, v in obj.items()}
@@ -127,14 +156,17 @@ def resolve(obj):
 print(json.dumps(resolve(data)))
 '@
 
+    $pyTmp = Get-AssemblyTempPath
     try {
-        $pyTmp = Get-AssemblyTempPath
         Set-Content -Path $pyTmp -Value $pyScript -Encoding UTF8
-        $result = $Json | & $Python $pyTmp $BaseDir 2>$null
+        $result = $Json | & $Python $pyTmp $BaseDir
+        if ($LASTEXITCODE -ne 0 -or -not $result) {
+            throw "Could not resolve file references in $BaseDir (exit code $LASTEXITCODE)"
+        }
+        return $result
+    } finally {
         Remove-Item $pyTmp -Force -ErrorAction SilentlyContinue
-        if ($LASTEXITCODE -eq 0 -and $result) { return $result }
-    } catch {}
-    return $Json
+    }
 }
 
 # ── Helper: collect all YAML (or JSON) files from a config subdirectory into a JSON array ──
@@ -677,6 +709,11 @@ $extrasObj = [ordered]@{
         installations = $installationsArr
     }
     connectors             = $extrasConnectors
+}
+
+# Apply-Extras resolves knowledge[].localPath against the recipe directory.
+if (@($knowledgeArr | Where-Object { $null -ne $_ -and (Get-Prop $_ 'localPath' '') }).Count -gt 0) {
+    $extrasObj['recipeDir'] = $ConfigDir
 }
 
 $extrasObj | ConvertTo-Json -Depth 32 | Out-File -FilePath $ExtrasFile -Encoding utf8NoBOM

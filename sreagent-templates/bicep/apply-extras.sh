@@ -133,6 +133,35 @@ arm_put_connector() {
 }
 
 # ---------------------------------------------------------------------------
+# Helper: true when an upload path is relative and has no parent segments.
+# ---------------------------------------------------------------------------
+is_safe_upload_path() {
+  [[ -n "$1" && "$1" != "null" && "$1" != /* && "$1" != [A-Za-z]:/* && "$1" != *\\* && "/$1/" != *"/../"* ]]
+}
+
+# ---------------------------------------------------------------------------
+# Helper: print the absolute path of a file reference that stays inside the
+# recipe directory. Fails with a message on stderr otherwise.
+# ---------------------------------------------------------------------------
+resolve_recipe_path() {
+  python3 -c '
+import os, sys
+base = os.path.realpath(sys.argv[1])
+rel = sys.argv[2]
+if os.path.isabs(rel):
+    raise SystemExit("file reference must be relative to the recipe: " + rel)
+path = os.path.realpath(os.path.join(base, rel))
+try:
+    inside = os.path.commonpath([base, path]) == base
+except ValueError:
+    inside = False
+if not inside:
+    raise SystemExit("file reference resolves outside the recipe directory: " + rel)
+sys.stdout.buffer.write(os.fsencode(path))
+' "$1" "$2"
+}
+
+# ---------------------------------------------------------------------------
 # Helper: build tar.gz from an inline files array, upload to data-plane.
 # files JSON shape: [ { "path": "general.md", "content": "..." }, ... ]
 # ---------------------------------------------------------------------------
@@ -148,6 +177,10 @@ dataplane_upload_tarball() {
     local p c full
     p=$(printf '%s' "$files_json" | jq -r --argjson i "$i" '.[$i].path')
     c=$(printf '%s' "$files_json" | jq -r --argjson i "$i" '.[$i].content')
+    if ! is_safe_upload_path "$p"; then
+      echo "    FAILED — ${label}: file path '${p}' must be relative and stay inside the upload"
+      return 1
+    fi
     full="${stage}/${p}"
     mkdir -p "$(dirname "$full")"
     printf '%s' "$c" > "$full"
@@ -179,7 +212,7 @@ dataplane_upload_tarball() {
 # Helper: upload one file via multipart/form-data to AgentMemory.
 # Used for `knowledge` entries (RAG-indexed via Azure AI Search).
 # Each call uploads ONE file; service caps: ≤16MB/file, ≤100MB/request.
-# Supports inline `content` (text) or `localPath` (binary).
+# Supports inline `content` (text) or `localPath` (binary, relative to the recipe).
 # ---------------------------------------------------------------------------
 dataplane_upload_multipart() {
   local label="$1" url="$2" filename="$3" mime="$4" trigger="$5" src_path="$6"
@@ -477,14 +510,17 @@ if [[ "$count" -gt 0 ]]; then
   if [[ "$DP_TOKEN_AVAILABLE" == "true" ]]; then
     echo "knowledge: ${count} file(s)"
     url="${AGENT_ENDPOINT}/api/v1/AgentMemory/upload"
+    recipe_dir=$(jq -r '.recipeDir // empty' "$FILE")
+    [[ -n "$recipe_dir" ]] || recipe_dir="$(dirname "$FILE")"
     for i in $(seq 0 $((count - 1))); do
       fname=$(jq -r --argjson i "$i" '.knowledge[$i].filename' "$FILE")
       mime=$(jq -r --argjson i "$i" '.knowledge[$i].mimeType // "application/octet-stream"' "$FILE")
       trig=$(jq -r --argjson i "$i" '.knowledge[$i].triggerIndexing // true' "$FILE")
       lpath=$(jq -r --argjson i "$i" '.knowledge[$i].localPath // empty' "$FILE")
       if [[ -n "$lpath" ]]; then
-        [[ -f "$lpath" ]] || { echo "    FAILED — localPath not found: $lpath"; continue; }
-        dataplane_upload_multipart "knowledge#${i}" "$url" "$fname" "$mime" "$trig" "$lpath"
+        src=$(resolve_recipe_path "$recipe_dir" "$lpath") || { echo "    FAILED — knowledge#${i}: localPath not accepted: $lpath"; continue; }
+        [[ -f "$src" ]] || { echo "    FAILED — localPath not found in ${recipe_dir}: $lpath"; continue; }
+        dataplane_upload_multipart "knowledge#${i}" "$url" "$fname" "$mime" "$trig" "$src"
       else
         tmpf=$(mktemp)
         jq -r --argjson i "$i" '.knowledge[$i].content // ""' "$FILE" > "$tmpf"

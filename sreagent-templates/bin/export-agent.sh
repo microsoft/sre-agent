@@ -157,6 +157,29 @@ write_yaml() {
   echo "$json" | json2yaml > "$dest"
 }
 
+# Set spec.connectionKey in an incident platform YAML file
+set_connection_key() {
+  "$PYTHON" -c '
+import sys, yaml
+path, value = sys.argv[1:3]
+with open(path, encoding="utf-8") as f:
+    d = yaml.safe_load(f)
+d.setdefault("spec", {})["connectionKey"] = value
+with open(path, "w", encoding="utf-8") as f:
+    yaml.dump(d, f, default_flow_style=False, sort_keys=False)
+' "$1" "$2"
+}
+
+# Print "yes" when an incident platform YAML file already has a connectionKey
+has_connection_key() {
+  "$PYTHON" -c '
+import sys, yaml
+with open(sys.argv[1], encoding="utf-8") as f:
+    d = yaml.safe_load(f)
+sys.stdout.write("yes" if d.get("spec", {}).get("connectionKey") else "no")
+' "$1" 2>/dev/null || echo "no"
+}
+
 # ARM GET with error handling
 arm_get() {
   local url="$1" version="${2:-$API_VERSION}"
@@ -840,9 +863,9 @@ if [[ "$INCLUDE_KNOWLEDGE" == "true" ]]; then
     if [[ "$missing" -gt 0 ]]; then
       _log "  ⚠ ${missing} file(s) not found locally. Place them in ${OUTPUT}/data/knowledge/ before deploy."
     fi
-    # Update knowledge entries with localPath for files that exist
-    KNOWLEDGE=$(echo "$KNOWLEDGE" | jq -c --arg dir "$DOCS_DIR" '[
-      .[] | . + {localPath: ($dir + "/" + .filename)}
+    # Update knowledge entries with localPath, relative to the exported directory
+    KNOWLEDGE=$(echo "$KNOWLEDGE" | jq -c '[
+      .[] | . + {localPath: ("data/knowledge/" + .filename)}
     ]')
   fi
 else
@@ -1186,12 +1209,7 @@ if [[ ${#SET_OVERRIDES[@]} -gt 0 ]]; then
         # Inject connectionKey into incident platform YAML
         for pf in "${EXPORT_DIR}/automations/incident-platforms"/*.yaml; do
           [[ -f "$pf" ]] || continue
-          $PYTHON -c "
-import yaml, sys
-with open('$pf') as f: d = yaml.safe_load(f)
-d.setdefault('spec',{})['connectionKey'] = '$val'
-with open('$pf','w') as f: yaml.dump(d, f, default_flow_style=False, sort_keys=False)
-" 2>/dev/null
+          set_connection_key "$pf" "$val"
         done
         _log "  connectionKey → (set in incident-platforms/*.yaml)"
         ;;
@@ -1233,6 +1251,14 @@ echo "" >> "$SECRETS_ENV"
 
 # Process connectors: extract secrets, replace with env refs
 CONNECTORS_CLEAN="$CONNECTORS"
+# The secrets file holds one KEY=value per line, so a value cannot span lines.
+write_connector_secret() {
+  if [[ "$1$2" == *$'\n'* || "$1$2" == *$'\r'* ]]; then
+    MANUAL_ACTIONS+=("Connector '$cname': its bearer token was not written to connectors.secrets.env because the entry contains a line break; set it by hand.")
+    return 0
+  fi
+  echo "$1=$2" >> "$SECRETS_ENV"
+}
 for i in $(seq 0 $((CONNECTOR_COUNT - 1))); do
   cname=$(echo "$CONNECTORS" | jq -r --argjson i "$i" '.[$i].name')
   ctype=$(echo "$CONNECTORS" | jq -r --argjson i "$i" '.[$i].properties.dataConnectorType')
@@ -1243,9 +1269,10 @@ for i in $(seq 0 $((CONNECTOR_COUNT - 1))); do
 
   # Extract bearer tokens from connection strings
   if [[ "$dsrc" == *BearerToken=* ]]; then
-    token=$(echo "$dsrc" | grep -oP 'BearerToken=\K[^;]+' 2>/dev/null || echo "")
+    token="${dsrc#*BearerToken=}"
+    token="${token%%;*}"
     if [[ -n "$token" ]]; then
-      echo "${ENV_PREFIX}_BEARER_TOKEN=${token}" >> "$SECRETS_ENV"
+      write_connector_secret "${ENV_PREFIX}_BEARER_TOKEN" "$token"
       # Replace token with env var reference in connector
       CONNECTORS_CLEAN=$(echo "$CONNECTORS_CLEAN" | jq --argjson i "$i" --arg ref "\${${ENV_PREFIX}_BEARER_TOKEN}" \
         '.[$i].properties.dataSource = (.[$i].properties.dataSource | gsub("BearerToken=[^;]+"; "BearerToken=" + $ref))')
@@ -1255,7 +1282,7 @@ for i in $(seq 0 $((CONNECTOR_COUNT - 1))); do
   # Extract bearer tokens from extendedProperties
   bt=$(echo "$CONNECTORS" | jq -r --argjson i "$i" '.[$i].properties.extendedProperties.bearerToken // empty')
   if [[ -n "$bt" ]]; then
-    echo "${ENV_PREFIX}_BEARER_TOKEN=${bt}" >> "$SECRETS_ENV"
+    write_connector_secret "${ENV_PREFIX}_BEARER_TOKEN" "$bt"
     CONNECTORS_CLEAN=$(echo "$CONNECTORS_CLEAN" | jq --argjson i "$i" --arg ref "\${${ENV_PREFIX}_BEARER_TOKEN}" \
       '.[$i].properties.extendedProperties.bearerToken = $ref')
   fi
@@ -1570,23 +1597,21 @@ if [[ $(echo "$INCIDENT_PLATFORMS" | jq 'length') -gt 0 ]]; then
   mkdir -p "${EXPORT_DIR}/automations/incident-platforms"
   for i in $(seq 0 $(($(echo "$INCIDENT_PLATFORMS" | jq 'length') - 1))); do
     ipname=$(echo "$INCIDENT_PLATFORMS" | jq -r --argjson i "$i" '.[$i].name')
+    if [[ ! "$ipname" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+      MANUAL_ACTIONS+=("Incident platform '$ipname' has an invalid export name; re-add it after deployment.")
+      continue
+    fi
     echo "$INCIDENT_PLATFORMS" | jq --argjson i "$i" '.[$i]' | json2yaml > "${EXPORT_DIR}/automations/incident-platforms/${ipname}.yaml"
     # Check if this platform needs a connectionKey (PagerDuty, ServiceNow)
     ptype=$(echo "$INCIDENT_PLATFORMS" | jq -r --argjson i "$i" '.[$i].spec.platformType // .[$i].spec.incidentPlatform // ""')
     case "$ptype" in
       PagerDuty|ServiceNow)
-        has_key=$($PYTHON -c "import yaml; d=yaml.safe_load(open('${EXPORT_DIR}/automations/incident-platforms/${ipname}.yaml')); print('yes' if d.get('spec',{}).get('connectionKey') else 'no')" 2>/dev/null || echo "no")
+        has_key=$(has_connection_key "${EXPORT_DIR}/automations/incident-platforms/${ipname}.yaml")
         if [[ "$has_key" != "yes" ]]; then
           # Add connectionKey as env var reference so assemble-agent.sh substitutes it
           env_var="$(echo "${ptype}" | tr '[:lower:]' '[:upper:]')_API_KEY"
-          $PYTHON -c "
-import yaml
-f='${EXPORT_DIR}/automations/incident-platforms/${ipname}.yaml'
-with open(f) as fh: d = yaml.safe_load(fh)
-d.setdefault('spec',{})['connectionKey'] = '\${${env_var}}'
-with open(f,'w') as fh: yaml.dump(d, fh, default_flow_style=False, sort_keys=False)
-" 2>/dev/null
-          # Add env var to secrets file (uncommented so source picks it up)
+          set_connection_key "${EXPORT_DIR}/automations/incident-platforms/${ipname}.yaml" "\${${env_var}}"
+          # Add env var to secrets file (uncommented so assembly loads it)
           echo "" >> "${EXPORT_DIR}/connectors.secrets.env"
           echo "# ${ptype} API key — required for incident platform" >> "${EXPORT_DIR}/connectors.secrets.env"
           echo "${env_var}=" >> "${EXPORT_DIR}/connectors.secrets.env"

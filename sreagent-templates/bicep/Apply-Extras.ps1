@@ -213,11 +213,54 @@ function Arm-PutConnector {
     }
 }
 
+# ── Helper: true when an upload path is relative and stays inside $Stage ─────
+function Test-SafeUploadPath {
+    param([string]$Stage, [string]$Path)
+    if (-not $Path -or $Path -ceq 'null' -or $Path.Contains('\')) { return $false }
+    if ($Path.StartsWith('/') -or [System.IO.Path]::IsPathRooted($Path)) { return $false }
+    if ($Path.Split('/') -contains '..') { return $false }
+    $root = [System.IO.Path]::GetFullPath($Stage).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
+    $full = [System.IO.Path]::GetFullPath((Join-Path $Stage $Path))
+    return $full.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)
+}
+
+# ── Helper: resolve a file reference that must stay inside the recipe ────────
+# Python resolves links in every path component, which .NET does not.
+function Resolve-RecipePath {
+    param([string]$BaseDir, [string]$Path)
+    . (Join-Path $PSScriptRoot '../bin/ps/Check-Prerequisites.ps1')
+    $python = Resolve-PythonWithYaml
+    $code = @'
+import os, sys
+base = os.path.realpath(sys.argv[1])
+rel = sys.argv[2]
+if os.path.isabs(rel):
+    raise SystemExit('file reference must be relative to the recipe: ' + rel)
+path = os.path.realpath(os.path.join(base, rel))
+try:
+    inside = os.path.commonpath([base, path]) == base
+except ValueError:
+    inside = False
+if not inside:
+    raise SystemExit('file reference resolves outside the recipe directory: ' + rel)
+'@
+    & $python -c $code $BaseDir $Path | Out-Null
+    if ($LASTEXITCODE -ne 0) { return $null }
+    return (Join-Path $BaseDir $Path)
+}
+
 # ── Helper: build tar.gz from inline files array, upload to data-plane ──────
 function DataPlane-UploadTarball {
     param([string]$Label, [string]$Url, [array]$FilesArray)
     $stage = Join-Path ([System.IO.Path]::GetTempPath()) "extras-$([guid]::NewGuid())"
     $tarball = Join-Path ([System.IO.Path]::GetTempPath()) "extras-$([guid]::NewGuid()).tar.gz"
+    foreach ($f in $FilesArray) {
+        if (-not (Test-SafeUploadPath $stage $f.path)) {
+            $message = "FAILED — ${Label}: file path '$($f.path)' must be relative and stay inside the upload"
+            Write-Host "    $message"
+            throw $message
+        }
+    }
     try {
         New-Item -ItemType Directory -Path $stage -Force | Out-Null
         $n = $FilesArray.Count
@@ -658,6 +701,7 @@ if ($kCount -gt 0) {
     if ($DpTokenAvailable) {
         Write-Host "knowledge: $kCount file(s)"
         $url = "$AgentEndpoint/api/v1/AgentMemory/upload"
+        $recipeDir = if ($extras.recipeDir) { $extras.recipeDir } else { Split-Path (Resolve-Path $ExtrasFile).Path -Parent }
         for ($i = 0; $i -lt $kCount; $i++) {
             $k = $knowledge[$i]
             $fname = $k.filename
@@ -665,11 +709,16 @@ if ($kCount -gt 0) {
             $trig = if ($null -ne $k.triggerIndexing) { $k.triggerIndexing.ToString().ToLower() } else { "true" }
             $lpath = $k.localPath
             if ($lpath) {
-                if (-not (Test-Path $lpath)) {
-                    Write-Host "    FAILED - localPath not found: $lpath"
+                $srcPath = Resolve-RecipePath $recipeDir $lpath
+                if (-not $srcPath) {
+                    Write-Host "    FAILED - knowledge#${i}: localPath not accepted: $lpath"
                     continue
                 }
-                DataPlane-UploadMultipart -Label "knowledge#$i" -Url $url -Filename $fname -Mime $mime -Trigger $trig -SrcPath $lpath
+                if (-not (Test-Path -LiteralPath $srcPath -PathType Leaf)) {
+                    Write-Host "    FAILED - localPath not found in ${recipeDir}: $lpath"
+                    continue
+                }
+                DataPlane-UploadMultipart -Label "knowledge#$i" -Url $url -Filename $fname -Mime $mime -Trigger $trig -SrcPath $srcPath
             } else {
                 $tmpf = [System.IO.Path]::GetTempFileName()
                 try {

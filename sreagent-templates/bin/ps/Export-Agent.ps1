@@ -971,7 +971,7 @@ if ($INCLUDE_KNOWLEDGE) {
         if ($missing -gt 0) {
             _log "  WARNING: ${missing} file(s) not found locally. Place them in ${Output}/data/knowledge/ before deploy."
         }
-        $KNOWLEDGE = $KNOWLEDGE | Invoke-Jq -Compact -Filter '[.[] | . + {localPath: ($dir + "/" + .filename)}]' -ExtraArgs @('--arg', 'dir', $DOCS_DIR)
+        $KNOWLEDGE = $KNOWLEDGE | Invoke-Jq -Compact -Filter '[.[] | . + {localPath: ("data/knowledge/" + .filename)}]'
     }
 } else {
     _log 'Skipping AgentMemory documents (use -IncludeAll to include)'
@@ -1336,21 +1336,32 @@ $secretLines = @(
 $CONNECTORS_CLEAN = $CONNECTORS
 for ($i = 0; $i -lt $CONNECTOR_COUNT; $i++) {
     $cname = $CONNECTORS | jq -r --argjson i $i '.[$i].name'
-    $dsrc  = $CONNECTORS | Invoke-Jq -Raw -Filter '.[$i].properties.dataSource // ""' -ExtraArgs @('--argjson', 'i', "$i")
+    # A multi-line value comes back as an array of lines; keep it as one string.
+    $dsrc  = ($CONNECTORS | Invoke-Jq -Raw -Filter '.[$i].properties.dataSource // ""' -ExtraArgs @('--argjson', 'i', "$i")) -join "`n"
     $ENV_PREFIX = ($cname -replace '-', '_').ToUpper()
 
     # Extract bearer tokens from connection strings
     if ($dsrc -match 'BearerToken=([^;]+)') {
         $token = $Matches[1]
-        $secretLines += "${ENV_PREFIX}_BEARER_TOKEN=${token}"
+        $secretLine = "${ENV_PREFIX}_BEARER_TOKEN=${token}"
+        if ($secretLine -match '[\r\n]') {
+            _warn "Connector '$cname': its bearer token was not written to connectors.secrets.env because the entry contains a line break; set it by hand."
+        } else {
+            $secretLines += $secretLine
+        }
         $ref = "`${${ENV_PREFIX}_BEARER_TOKEN}"
         $CONNECTORS_CLEAN = $CONNECTORS_CLEAN | Invoke-Jq -Filter '.[$i].properties.dataSource = (.[$i].properties.dataSource | gsub("BearerToken=[^;]+"; "BearerToken=" + $ref))' -ExtraArgs @('--argjson', 'i', "$i", '--arg', 'ref', $ref)
     }
 
     # Extract bearer tokens from extendedProperties
-    $bt = $CONNECTORS | Invoke-Jq -Raw -Filter '.[$i].properties.extendedProperties.bearerToken // empty' -ExtraArgs @('--argjson', 'i', "$i")
+    $bt = ($CONNECTORS | Invoke-Jq -Raw -Filter '.[$i].properties.extendedProperties.bearerToken // empty' -ExtraArgs @('--argjson', 'i', "$i")) -join "`n"
     if ($bt) {
-        $secretLines += "${ENV_PREFIX}_BEARER_TOKEN=${bt}"
+        $secretLine = "${ENV_PREFIX}_BEARER_TOKEN=${bt}"
+        if ($secretLine -match '[\r\n]') {
+            _warn "Connector '$cname': its bearer token was not written to connectors.secrets.env because the entry contains a line break; set it by hand."
+        } else {
+            $secretLines += $secretLine
+        }
         $ref = "`${${ENV_PREFIX}_BEARER_TOKEN}"
         $CONNECTORS_CLEAN = $CONNECTORS_CLEAN | Invoke-Jq -Filter '.[$i].properties.extendedProperties.bearerToken = $ref' -ExtraArgs @('--argjson', 'i', "$i", '--arg', 'ref', $ref)
     }

@@ -11,7 +11,11 @@
 #   ./assemble-agent.sh my-agent-export --secrets connectors.secrets.env
 #
 # The directory must contain agent.json. All other files are optional.
-# File references in config/ JSONs (paths to .md files) are resolved inline.
+# File references in config/ JSONs (paths to .md files) are resolved inline and
+# must stay inside the export directory.
+#
+# The secrets file is read as plain KEY=value data. Values load literally: one
+# matching pair of surrounding quotes is removed, and nothing is expanded.
 
 set -euo pipefail
 
@@ -55,40 +59,96 @@ EXTRAS_FILE="${OUT_PREFIX}.extras.json"
 _log()  { echo "  $*"; }
 _info() { echo "── $* ──"; }
 
+# Keys in the secrets file must not redirect where this script reads or writes.
+readonly DIR SECRETS OUT_PREFIX PARAMS_FILE EXTRAS_FILE
+
 # ── Load secrets into env vars (for connector token substitution) ──
+# Names that change how the shell, interpreters or loaders behave are not settings.
+is_reserved_env_name() {
+  case "$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')" in
+    PATH|BASH_ENV|ENV|SHELLOPTS|BASHOPTS|IFS|PS4|PROMPT_COMMAND|CDPATH|GLOBIGNORE) return 0 ;;
+    PERL5LIB|PERL5OPT|RUBYOPT|RUBYLIB|NODE_OPTIONS|NODE_PATH|JQ_LIBRARY_PATH) return 0 ;;
+    PSMODULEPATH|HOME|TMPDIR|TEMP|TMP|COMSPEC|PATHEXT|SYSTEMROOT) return 0 ;;
+    LD_*|DYLD_*|PYTHON*|BASH_FUNC_*) return 0 ;;
+  esac
+  return 1
+}
+
+# Locals are prefixed so that exporting a key such as "value" reaches the environment.
+load_secrets() {
+  local __line __key __value __number=0
+  while IFS= read -r __line || [[ -n "$__line" ]]; do
+    __number=$((__number + 1))
+    __line="${__line%$'\r'}"
+    __line="${__line#"${__line%%[![:space:]]*}"}"
+    [[ -z "$__line" || "$__line" == '#'* ]] && continue
+    if [[ "$__line" =~ ^export[[:space:]]+(.*)$ ]]; then
+      __line="${BASH_REMATCH[1]}"
+    fi
+    __key="${__line%%=*}"
+    if [[ "$__line" != *=* || ! "$__key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+      _log "WARN: skipped line ${__number} of the secrets file (expected KEY=value)" >&2
+      continue
+    fi
+    if is_reserved_env_name "$__key"; then
+      _log "WARN: skipped reserved name ${__key} in the secrets file" >&2
+      continue
+    fi
+    __value="${__line#*=}"
+    if [[ ${#__value} -ge 2 && ( "$__value" == \"*\" || "$__value" == \'*\' ) ]]; then
+      __value="${__value:1:${#__value}-2}"
+    fi
+    # Assigning a read-only name ends the script, so try it in a subshell first.
+    if ! (export "${__key}=${__value}") 2>/dev/null; then
+      _log "WARN: skipped reserved name ${__key} in the secrets file" >&2
+      continue
+    fi
+    export "${__key}=${__value}"
+  done < "$1"
+}
+
 if [[ -f "$SECRETS" ]]; then
   _info "Loading secrets from ${SECRETS}"
-  set -a
-  # shellcheck disable=SC1090
-  source "$SECRETS"
-  set +a
+  load_secrets "$SECRETS"
 fi
 
 # ── Helper: resolve file references in JSON ──
 # Config JSONs use relative paths like "skills/my-skill.md" for content fields.
-# This function reads the file and inlines its content.
+# This function reads the file and inlines its content. A reference that leaves
+# the recipe directory stops assembly; a missing file leaves the string unchanged.
 resolve_file_refs() {
   local json="$1" base_dir="$2"
   python3 -c '
 import json, sys, os
-base = sys.argv[1]
-data = json.load(sys.stdin)
+base = os.path.realpath(sys.argv[1])
+data = json.load(sys.stdin.buffer)
+def read_inside(rel):
+    if os.path.isabs(rel):
+        raise SystemExit("file reference must be relative to the recipe: " + rel)
+    path = os.path.realpath(os.path.join(base, rel))
+    try:
+        inside = os.path.commonpath([base, path]) == base
+    except ValueError:
+        inside = False
+    if not inside:
+        raise SystemExit("file reference resolves outside the recipe directory: " + rel)
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    return None
 def resolve(obj):
     if isinstance(obj, str):
         # Check for a relative path to a file in config/
         for prefix in ["skills/", "subagents/", "common-prompts/"]:
             if obj.startswith(prefix) and obj.endswith((".md", ".txt")):
-                for config_base in ["config"]:
-                    path = os.path.join(base, config_base, obj)
-                    if os.path.isfile(path):
-                        with open(path) as f:
-                            return f.read()
+                text = read_inside(os.path.join("config", obj))
+                if text is not None:
+                    return text
         # Also handle _file: prefix (legacy)
         if obj.startswith("_file:"):
-            path = os.path.join(base, obj[6:])
-            if os.path.isfile(path):
-                with open(path) as f:
-                    return f.read()
+            text = read_inside(obj[6:])
+            if text is not None:
+                return text
         return obj
     elif isinstance(obj, dict):
         return {k: resolve(v) for k, v in obj.items()}
@@ -96,7 +156,7 @@ def resolve(obj):
         return [resolve(v) for v in obj]
     return obj
 print(json.dumps(resolve(data)))
-' "$base_dir" <<< "$json" 2>/dev/null || echo "$json"
+' "$base_dir" <<< "$json"
 }
 
 # ── Helper: collect all YAML (or JSON) files from a config subdirectory into a JSON array ──
@@ -495,6 +555,7 @@ jq -n \
   --argjson a2a "$A2A" \
   --argjson githubDomains "$GITHUB_DOMAINS" \
   --argjson connectorV2 "$CONNECTORV2" \
+  --arg recipeDir "$(cd "$DIR" && pwd -P)" \
   '{
     "repos": $repos,
     "incidentPlatforms": $incidentPlatforms,
@@ -521,7 +582,10 @@ jq -n \
     "a2a": $a2a,
     "githubDomains": $githubDomains,
     "connectorV2": $connectorV2
-  }' > "$EXTRAS_FILE"
+  }
+  # apply-extras resolves knowledge[].localPath against the recipe directory.
+  + (if any($knowledge[]?; (.localPath? // "") != "") then {"recipeDir": $recipeDir} else {} end)
+  ' > "$EXTRAS_FILE"
 
 # Merge admin settings if present (adminUsers for cross-tenant access)
 if [[ -f "${DIR}/admin-settings.json" ]]; then

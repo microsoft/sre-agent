@@ -118,6 +118,8 @@ pwsh -NoProfile -File tests/Test-WebhookCredentials.ps1
 
 Each recipe README has the full parameter list, example values, and post-deploy steps.
 
+`connectors.secrets.env` is read as plain `KEY=value` data. Values load literally: `$NAME`, backslashes and trailing comments are kept as written, and `assemble-agent.sh` removes one matching pair of surrounding quotes. Names that configure the shell or an interpreter, such as `PATH` or `PYTHONPATH`, are skipped with a warning. Paths in a recipe (`skills/*.md`, `_file:` and `localPath` in `data/knowledge.json`) are relative to the recipe directory and must stay inside it.
+
 ### A2A connections
 
 An A2A-enabled recipe sets `toggles.enableA2A` in `agent.json` and declares connections in `a2a.json`. Incoming entries identify an allowed caller agent; outgoing entries identify a target agent. `assemble-agent.sh` includes the declarations in the extras file, and `apply-extras.sh` resolves identities and endpoints, applies the connections idempotently, and verifies authenticated agent-card discovery.
