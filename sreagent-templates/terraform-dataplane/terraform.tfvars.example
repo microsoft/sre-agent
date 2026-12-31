@@ -1,0 +1,33 @@
+# Copy to terraform.tfvars and set agent_resource_id (from ../terraform output -raw agent_id)
+# or agent_endpoint.
+
+agent_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-my-agent/providers/Microsoft.App/agents/my-agent"
+
+custom_instructions = "Prefer read-only diagnostics first and summarize evidence before proposing changes."
+
+skills = {
+  "incident-triage" = {
+    description   = "Initial Azure resource health and deployment correlation checklist."
+    skill_content = "# Incident Triage\n\n1. Check resource health and activity logs.\n2. Correlate recent deployments.\n3. Summarize root cause and next actions."
+    tools         = ["RunAzCliReadCommands"]
+  }
+}
+
+subagents = {
+  "incident-investigator" = {
+    handoff_description = "Investigate Azure Monitor alerts and summarize probable root cause."
+    instructions        = "Inspect recent Azure deployments, resource health, and container logs using read-only commands before proposing remediation steps."
+    tools               = ["RunAzCliReadCommands"]
+    allowed_skills      = ["incident-triage"]
+  }
+}
+
+response_plans = {
+  "sev1-alerts" = {
+    display_name      = "Sev1 Alerts"
+    incident_platform = "AzMonitor"
+    handling_agent    = "incident-investigator"
+    agent_mode        = "review"
+    priorities        = ["Sev0", "Sev1"]
+  }
+}
