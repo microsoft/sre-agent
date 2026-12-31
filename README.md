@@ -171,6 +171,7 @@ Share this resource hub: [homepage QR PNG](assets/qr/sre-agent-homepage.png) · 
 | Hands-on Lab | <https://aka.ms/sreagent/lab> |
 | Request a New Region | <https://aka.ms/sreagent/region> |
 | GitHub — Official Plugins | <https://github.com/Azure/sre-agent-plugins> |
+| Terraform Provider (`microsoft/sreagent`) | [GitHub](https://github.com/microsoft/terraform-provider-sreagent) · [Terraform Registry](https://registry.terraform.io/providers/microsoft/sreagent/latest) |
 | Tech Community Discussions | <https://aka.ms/sreagent/discussions> |
 | Agentic DevOps Live | <https://aka.ms/agenticdevopslive> |
 | X (Twitter) | <https://x.com/azuresreagent> |
