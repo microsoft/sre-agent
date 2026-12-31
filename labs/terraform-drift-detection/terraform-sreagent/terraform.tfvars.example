@@ -1,0 +1,8 @@
+# Copy this file to terraform.tfvars and set either agent_endpoint or agent_resource_id.
+#   cp terraform.tfvars.example terraform.tfvars
+
+agent_endpoint = "https://your-agent.eastus2.azuresre.ai"
+# agent_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-sre-agent/providers/Microsoft.App/agents/my-agent"
+
+# Optional: set to "autonomous" if your identity has SRE Agent Administrator
+# agent_mode = "review"
