@@ -1916,7 +1916,7 @@ Show a custom skill.
 
 Manage named sub-agents the meta-agent can hand off work to.
 
-A sub-agent is a scoped specialist with its own instructions, tools, and skills. In the portal, it's the Agent Canvas "Create subagent" dialog.
+A sub-agent is a scoped specialist with its own instructions, tools, and skills. In the portal, it's Builder > Agent Canvas > "+ Create subagent".
 
 | Verb | Exact syntax |
 | --- | --- |

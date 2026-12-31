@@ -166,6 +166,6 @@ If you prefer to configure via the SRE Agent portal instead of recipes:
    - URL: `https://knowledge-mcp.global.api.aws`
    - Auth: None
 4. **Add GitHub repo** → Repos → Add → paste repo URL
-5. **Create skill** → Skills → Add → paste YAML from `config/skills/`
-6. **Create subagent** → Subagents → Add → paste YAML from `config/subagents/`
+5. **Create skill** → Builder > Agent Canvas > "+ Create skill" → paste YAML from `config/skills/`
+6. **Create subagent** → Builder > Agent Canvas > "+ Create subagent" → paste YAML from `config/subagents/`
 7. **Add hook** → Hooks → Add → paste YAML from `config/hooks/`

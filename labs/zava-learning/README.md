@@ -135,10 +135,12 @@ All of it is portal-configurable. In the SRE Agent blade for your agent, working
    standards) as a knowledge entry.
 3. **Tools** → create the two PythonTools from `sre-config/tools/*/` (paste the function code; replace
    the `@@SERVICENOW_*@@` placeholders with your ServiceNow URL / user / pass).
-4. **Skills** → create one skill per `sre-config/agent-config/skills/<name>/SKILL.md` — paste the body
-   and attach the tools named in its `tools:` frontmatter.
-5. **Custom agents** → create the 4 agents from `sre-config/agent-config/agents/<name>/<name>.yaml`,
-   scoping each to its `allowedSkills` and setting autonomous mode.
+4. **Skills** → Builder > Agent Canvas > "+ Create skill" — create one skill per
+   `sre-config/agent-config/skills/<name>/SKILL.md` — paste the body and attach the tools named in
+   its `tools:` frontmatter.
+5. **Custom agents** → Builder > Agent Canvas > "+ Create subagent" — create the 4 agents from
+   `sre-config/agent-config/agents/<name>/<name>.yaml`, scoping each to its `allowedSkills` and
+   setting autonomous mode.
 6. **Incident filter / response plan** → add `zava-learning-response` (title contains `Zava`,
    autonomous, routed to `zava-incident-responder`) — spec in `sre-config/agent-config/incident-filter.json`.
 7. **Scheduled tasks** → create the 3 weekly audits from `sre-config/scheduled-tasks/*.yaml` (cron,
