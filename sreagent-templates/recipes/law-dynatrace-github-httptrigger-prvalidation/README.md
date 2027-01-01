@@ -124,3 +124,25 @@ GitHub PR → GitHub Actions workflow → Logic App webhook bridge → SRE Agent
                                                               Post PR comment with
                                                               risk assessment
 ```
+
+## Configure with an agent definition (preview)
+
+The easy way: keep this agent's configuration as one folder, [`definition/`](definition/), dry run it and apply it.
+Prefer scripts? Nothing changes: `config/` and `deploy.sh` work as before.
+
+| | Scripts (`config/`) | Definition (`definition/`): new, easier |
+|---|---|---|
+| What you edit | Paired YAML and Markdown files in `config/` and `automations/` | One file per resource, in one folder |
+| How you apply | `./bin/deploy.sh <dir>/` | **Upload definition** in Agent Canvas, or `./bin/apply-definition.sh` |
+| Check before applying | `deploy.sh <dir>/ --dry-run` assembles the files locally | A dry run on the agent checks every file; nothing changes until you apply |
+| Reapply | Redeploys when files changed | Matching resources report `Unchanged`; an apply never deletes |
+| Not covered | Nothing | Creating the agent, connectors, common prompts: keep using the scripts |
+
+Create the agent with the scripts, then from `sreagent-templates/`:
+
+```bash
+./bin/apply-definition.sh -s <subscription-id> -g <resource-group> -n <agent-name> \
+  recipes/law-dynatrace-github-httptrigger-prvalidation/definition
+```
+
+[definition/README.md](definition/README.md) lists the parameters and what changed from `config/`.

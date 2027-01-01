@@ -117,8 +117,16 @@ validate_bicep_dryrun() {
 validate_tf_dryrun() {
   local OUT="$1" exp_skills="$2" exp_subagents="$3" exp_prompts="$4"
   log "── deploy-tf.sh --dry-run (Terraform) ──"
-  ./bin/deploy-tf.sh "$OUT" --dry-run > /tmp/dryrun-tf.log 2>&1
-  if [[ $? -eq 0 ]]; then pass "deploy-tf.sh --dry-run"; else fail "deploy-tf.sh --dry-run (exit $?)"; fi
+  local rc=0
+  ./bin/deploy-tf.sh "$OUT" --dry-run > /tmp/dryrun-tf.log 2>&1 || rc=$?
+  if [[ $rc -eq 0 ]]; then
+    pass "deploy-tf.sh --dry-run"
+  elif grep -q "no Azure subscription selected" /tmp/dryrun-tf.log; then
+    # terraform plan needs an Azure login. Assembly and tfvars ran; they are checked below.
+    log "  ⏭  deploy-tf.sh --dry-run plan skipped: no Azure login"
+  else
+    fail "deploy-tf.sh --dry-run (exit $rc, see /tmp/dryrun-tf.log)"
+  fi
 
   local TFVARS="terraform/terraform.tfvars.json"
   if [[ -f "$TFVARS" ]]; then

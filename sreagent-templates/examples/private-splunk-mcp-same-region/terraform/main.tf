@@ -1,21 +1,21 @@
 locals {
-  vnet_name               = "${var.name_prefix}-vnet"
-  agent_subnet_name       = "agent-subnet"
-  splunk_subnet_name      = "splunk-subnet"
-  splunk_nsg_name         = "${var.name_prefix}-splunk-nsg"
-  nat_gateway_name        = "${var.name_prefix}-splunk-nat"
-  nat_public_ip_name      = "${var.name_prefix}-splunk-nat-pip"
-  vm_name                 = "${var.name_prefix}-vm"
-  nic_name                = "${local.vm_name}-nic"
-  splunk_private_fqdn     = "${var.splunk_dns_record_name}.${var.private_dns_zone_name}"
-  vnet_key                = try(join(".", slice(split(".", cidrhost(var.vnet_address_prefix, 0)), 0, 2)), "")
-  agent_subnet_vnet_key   = try(join(".", slice(split(".", cidrhost(var.agent_subnet_prefix, 0)), 0, 2)), "")
-  splunk_subnet_vnet_key  = try(join(".", slice(split(".", cidrhost(var.splunk_subnet_prefix, 0)), 0, 2)), "")
-  agent_subnet_key        = try(join(".", slice(split(".", cidrhost(var.agent_subnet_prefix, 0)), 0, 3)), "")
-  splunk_subnet_key       = try(join(".", slice(split(".", cidrhost(var.splunk_subnet_prefix, 0)), 0, 3)), "")
-  splunk_private_ip_key   = try(join(".", slice(split(".", var.splunk_private_ip), 0, 3)), "")
-  azure_reserved_ips      = try([for offset in range(4) : cidrhost(var.splunk_subnet_prefix, offset)], [])
-  splunk_subnet_last_ip   = try(cidrhost(var.splunk_subnet_prefix, -1), "")
+  vnet_name              = "${var.name_prefix}-vnet"
+  agent_subnet_name      = "agent-subnet"
+  splunk_subnet_name     = "splunk-subnet"
+  splunk_nsg_name        = "${var.name_prefix}-splunk-nsg"
+  nat_gateway_name       = "${var.name_prefix}-splunk-nat"
+  nat_public_ip_name     = "${var.name_prefix}-splunk-nat-pip"
+  vm_name                = "${var.name_prefix}-vm"
+  nic_name               = "${local.vm_name}-nic"
+  splunk_private_fqdn    = "${var.splunk_dns_record_name}.${var.private_dns_zone_name}"
+  vnet_key               = try(join(".", slice(split(".", cidrhost(var.vnet_address_prefix, 0)), 0, 2)), "")
+  agent_subnet_vnet_key  = try(join(".", slice(split(".", cidrhost(var.agent_subnet_prefix, 0)), 0, 2)), "")
+  splunk_subnet_vnet_key = try(join(".", slice(split(".", cidrhost(var.splunk_subnet_prefix, 0)), 0, 2)), "")
+  agent_subnet_key       = try(join(".", slice(split(".", cidrhost(var.agent_subnet_prefix, 0)), 0, 3)), "")
+  splunk_subnet_key      = try(join(".", slice(split(".", cidrhost(var.splunk_subnet_prefix, 0)), 0, 3)), "")
+  splunk_private_ip_key  = try(join(".", slice(split(".", var.splunk_private_ip), 0, 3)), "")
+  azure_reserved_ips     = try([for offset in range(4) : cidrhost(var.splunk_subnet_prefix, offset)], [])
+  splunk_subnet_last_ip  = try(cidrhost(var.splunk_subnet_prefix, -1), "")
 }
 
 resource "azurerm_resource_group" "lab" {

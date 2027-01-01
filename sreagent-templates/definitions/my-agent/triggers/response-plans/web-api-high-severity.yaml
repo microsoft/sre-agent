@@ -1,0 +1,9 @@
+name: web-api-high-severity
+incidentPlatform: AzMonitor
+isEnabled: true
+priorities:
+  - Sev0
+  - Sev1
+titleContains: ${serviceName}
+handlingAgent: incident-investigator
+agentMode: Review

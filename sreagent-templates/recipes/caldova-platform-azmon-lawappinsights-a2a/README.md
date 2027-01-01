@@ -2,7 +2,7 @@
 
 Shared-platform SRE Agent for Caldova Pharmacy. It observes the portal and gateway, can optionally handle ServiceNow P1/P2 incidents, and can delegate one task to either application-team agent before synthesizing the returned result.
 
-## Create
+## Quick Start
 
 ```bash
 ./bin/new-agent.sh --recipe caldova-platform-azmon-lawappinsights-a2a \
@@ -12,6 +12,43 @@ Shared-platform SRE Agent for Caldova Pharmacy. It observes the portal and gatew
   --set appInsightsAppId=<platform-app-insights-app-id> \
   -o caldova-platform-sre/
 ```
+
+## Parameters
+
+| Param | Required | Default | Description |
+|---|---|---|---|
+| agentName | ✅ | `caldova-platform-sre` | Agent name |
+| resourceGroup | ✅ | `caldova-agents-rg` | Resource group for the agents |
+| location | ✅ | `westus2` | Region |
+| targetRGs | ✅ | `caldova-pharmacy-showcase-platform-rg` | Platform resource groups to monitor (comma-separated) |
+| lawId | ✅ | | Platform Log Analytics workspace resource ID |
+| appInsightsId | ✅ | | Platform Application Insights resource ID |
+| appInsightsAppId | ✅ | | Platform Application Insights Application ID |
+| enableServiceNow | | `false` | Configure ServiceNow incident intake (see below) |
+| snowInstance | when ServiceNow is on | | ServiceNow instance URL, such as `https://dev123456.service-now.com` |
+| snowUser | when ServiceNow is on | | ServiceNow API username |
+| snowPassword | when ServiceNow is on | | ServiceNow password (secret) |
+| snowAssignmentGroup | when ServiceNow is on | | `sys_id` of the `Caldova Platform SRE` assignment group |
+| enableAgent365Identity | | `false` | Create a Microsoft Entra Agent ID and Agent 365 user (see below) |
+| agentIdentityName | | `caldova-platform-sre-agent-identity` | Agent ID name |
+| agentIdentitySponsorObjectId | when Agent 365 is on | | Agent ID sponsor object ID |
+| agentIdentityTenantId | | deployment tenant | Microsoft Entra tenant ID |
+| agentUserName | | `caldova-platform-sre-a365` | Agent 365 user name |
+| agentUserDomain | when Agent 365 is on | | Verified tenant domain for the Agent 365 user |
+| agentUserDisplayName | | `Caldova Platform SRE Agent` | Agent 365 user display name |
+| modelProvider | | `Anthropic` | AI model provider: `Anthropic` or `Azure OpenAI` |
+
+## What You Get
+
+| Category | Items |
+|---|---|
+| **Connectors** | Application Insights, Log Analytics, Azure Monitor |
+| **Subagents** | servicenow-incident-responder (when ServiceNow is on) |
+| **Hooks** | team-resource-group-write-guard |
+| **Incident response** | ServiceNow incident platform and the `caldova-servicenow-p1p2` response plan (when ServiceNow is on) |
+| **A2A** | Outgoing to `caldova-orders-sre` and `caldova-medication-risk-sre` |
+| **Roles** | Reader on the Orders and Medication Risk resource groups |
+| **Tool permissions** | Azure CLI reads allowed; Azure CLI writes need approval and are denied in the Orders and Medication Risk resource groups |
 
 ## Optional Agent ID and Agent 365 user
 
@@ -49,3 +86,25 @@ Create the three assignment groups in ServiceNow before applying the recipes: `C
 `roles.yaml` grants the Platform agent's managed identity Reader on the Orders and Medication Risk resource groups, so it can confirm root causes there without asking for user authorization. It still cannot write there.
 
 All Azure reads are allowed, while every `RunAzCliWriteCommands` call requires approval. A deterministic `PreToolUse` command hook blocks writes unless every explicit resource-group target is `caldova-pharmacy-showcase-platform-rg`; shell chaining, raw REST, deployments, RBAC, resource moves, missing resource-group arguments, and out-of-scope resource IDs are denied. Orders and Medication Risk writes must be delegated to their owning agents.
+
+## Configure with an agent definition (preview)
+
+The easy way: keep this agent's configuration as one folder, [`definition/`](definition/), dry run it and apply it.
+Prefer scripts? Nothing changes: `config/` and `deploy.sh` work as before.
+
+| | Scripts (`config/`) | Definition (`definition/`): new, easier |
+|---|---|---|
+| What you edit | Paired YAML and Markdown files in `config/` and `automations/` | One file per resource, in one folder |
+| How you apply | `./bin/deploy.sh <dir>/` | **Upload definition** in Agent Canvas, or `./bin/apply-definition.sh` |
+| Check before applying | `deploy.sh <dir>/ --dry-run` assembles the files locally | A dry run on the agent checks every file; nothing changes until you apply |
+| Reapply | Redeploys when files changed | Matching resources report `Unchanged`; an apply never deletes |
+| Not covered | Nothing | Creating the agent, connectors, the incident platform, A2A connections: keep using the scripts |
+
+Create the agent with the scripts, then from `sreagent-templates/`:
+
+```bash
+./bin/apply-definition.sh -s <subscription-id> -g <resource-group> -n <agent-name> \
+  recipes/caldova-platform-azmon-lawappinsights-a2a/definition
+```
+
+[definition/README.md](definition/README.md) lists the parameters and what changed from `config/`.

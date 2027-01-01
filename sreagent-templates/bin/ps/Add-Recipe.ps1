@@ -61,11 +61,9 @@ function ConvertTo-BooleanLiteral {
         [string]$Value
     )
 
-    switch ($Value.Trim().ToLowerInvariant()) {
-        { $_ -in @('true', '1', 'yes', 'y', 'on') } { return 'true' }
-        { $_ -in @('false', '0', 'no', 'n', 'off', '') } { return 'false' }
-        default { throw "$Key must be a boolean value (true/false, yes/no, on/off, or 1/0), got '$Value'." }
-    }
+    # Any value that is not false-style is true, so a resource ID such as lawId enables its connector.
+    if ($Value.Trim().ToLowerInvariant() -in @('false', '0', 'no', 'n', 'off', '')) { return 'false' }
+    return 'true'
 }
 
 # ─────────────────────────── Parse -Set into hashtable ───────────────────────────

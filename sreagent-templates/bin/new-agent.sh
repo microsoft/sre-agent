@@ -256,16 +256,12 @@ _map_value() {
 }
 
 _bool_literal() {
-  local key="$1"
   local value
   value=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
   case "$value" in
-    true|1|yes|y|on) echo "true" ;;
     false|0|no|n|off|"") echo "false" ;;
-    *)
-      echo "Error: ${key} must be a boolean value (true/false, yes/no, on/off, or 1/0), got '${2}'" >&2
-      return 1
-      ;;
+    # Any other value is true, so a resource ID such as lawId enables its connector.
+    *) echo "true" ;;
   esac
 }
 
