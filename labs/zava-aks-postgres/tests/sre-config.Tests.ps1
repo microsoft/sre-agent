@@ -618,14 +618,25 @@ try {
 & {
     $script:telemetryExit = 0
     $script:telemetryOutput = '[{"n":"12"}]'
+    $script:telemetryDiagnostic = $false
     $script:workspaceOutput = 'workspace-id'
     function az {
         $global:LASTEXITCODE = 0
         if (($args -join ' ') -match 'workspace list') { return $script:workspaceOutput }
+        if ($script:telemetryDiagnostic) {
+            & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command {
+                [Console]::Error.WriteLine('The CLI emitted an extension diagnostic.')
+                '[{"n":"12"}]'
+            }
+            return
+        }
         $global:LASTEXITCODE = $script:telemetryExit
         return $script:telemetryOutput
     }
     Assert-ZavaRequestTelemetry -ResourceGroup rg-test
+    $script:telemetryDiagnostic = $true
+    Assert-ZavaRequestTelemetry -ResourceGroup rg-test
+    $script:telemetryDiagnostic = $false
     $script:telemetryExit = 1
     $script:telemetryOutput = 'Connection failed'
     Assert-Throws { Assert-ZavaRequestTelemetry rg-test } 'request count is unknown'
@@ -634,6 +645,8 @@ try {
     Assert-Throws { Assert-ZavaRequestTelemetry rg-test } 'No AppRequests'
     $script:telemetryOutput = '[{"unexpected":12}]'
     Assert-Throws { Assert-ZavaRequestTelemetry rg-test } 'invalid request count'
+    $script:telemetryOutput = 'The CLI returned non-JSON output.'
+    Assert-Throws { Assert-ZavaRequestTelemetry rg-test } 'invalid JSON.*No fault was injected.*The CLI returned non-JSON'
     $script:workspaceOutput = ''
     Assert-Throws { Assert-ZavaRequestTelemetry rg-test } 'Could not resolve'
     $global:LASTEXITCODE = 0

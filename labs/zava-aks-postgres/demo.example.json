@@ -1,0 +1,8 @@
+{
+  "EnvironmentName": "zava-demo-example",
+  "TenantId": "00000000-0000-0000-0000-000000000000",
+  "SubscriptionId": "00000000-0000-0000-0000-000000000000",
+  "Location": "swedencentral",
+  "Owner": "replace-with-responsible-owner",
+  "Expiry": "YYYY-MM-DD"
+}

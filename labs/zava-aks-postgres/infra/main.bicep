@@ -12,6 +12,9 @@ param uniqueSuffix string = take(uniqueString(subscription().subscriptionId, res
 @description('AZD environment name (auto-injected from AZURE_ENV_NAME by main.bicepparam). Used only to derive a short distinguishing suffix on the SRE Agent name so that fresh `azd env new` demos get fresh agents (and therefore fresh data-plane thread state). Other resources keep using uniqueSuffix only, so they remain idempotent across incremental `azd up` runs on the same env.')
 param environmentName string = ''
 
+@description('Resource group tags. Supply owner/expiry through ZAVA_RESOURCE_TAGS in the demo profile wrapper.')
+param resourceTags object = {}
+
 @description('''Lock the SRE Agent down to PRIVATE-ONLY Azure Monitor (maximum restraint).
 When true (default): the agent\'s Monitor private-DNS zones are linked to the agent VNet AND the
 public `AzureMonitor` service tag is removed from the firewall L4 allow-list, so the agent reaches
@@ -39,6 +42,9 @@ var agentEnvSuffix = empty(environmentName) ? '' : '-${take(uniqueString(environ
 resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
   name: resourceGroupName
   location: location
+  tags: union(resourceTags, {
+    'azd-env-name': environmentName
+  })
 }
 
 module vnet 'modules/vnet.bicep' = {

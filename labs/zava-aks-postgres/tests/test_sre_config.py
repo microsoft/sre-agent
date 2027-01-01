@@ -103,6 +103,16 @@ class ReadonlyHookTests(unittest.TestCase):
 
 
 class ConfigurationTests(unittest.TestCase):
+    def test_demo_operator_contracts(self):
+        result = subprocess.run(
+            ["pwsh", "-NoProfile", "-File", str(LAB / "tests" / "demo.Tests.ps1")],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("All demo-kit contracts passed", result.stdout)
+
     def test_category_query_plan_is_exposed_in_manifest_and_runbooks(self):
         config = json.loads(
             (LAB / "sre-config" / "agent-config.json").read_text(encoding="utf-8")

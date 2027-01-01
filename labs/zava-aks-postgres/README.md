@@ -4,6 +4,11 @@ An AI-first demo showing Azure SRE Agent autonomously detecting and fixing infra
 
 ## AI-First Setup
 
+For repeat demos without repeating setup conversations, use the
+[profile-driven demo kit and operator guide](docs/demo-operator-guide.md).
+It provides explicit Deploy, read-only Check, scenario-specific Reset, and
+confirmed Remove operations through `pwsh -NoProfile -File scripts\demo.ps1`.
+
 This repo is designed to be deployed by an AI agent (Copilot CLI, VS Code Copilot, Claude, etc.). Clone it and ask:
 
 > "Set up this demo for me"
@@ -30,8 +35,8 @@ environment before that date.
 
 | Component | Details |
 |-----------|---------|
-| **App** | Zava Athletic e-commerce storefront (Node.js/Express on AKS) |
-| **Database** | PostgreSQL 16 Flexible Server (Entra-only auth, zero passwords) |
+| **App** | Zava Athletic e-commerce storefront (Node.js 24 LTS/Express on AKS, three D2ads_v5 nodes) |
+| **Database** | PostgreSQL 16 Flexible Server (General Purpose D2ads_v5, Entra-only auth, zero passwords) |
 | **Monitoring** | App Insights, Log Analytics, OpenTelemetry application metrics, PostgreSQL platform metrics, and three dispatching Azure Monitor alerts: database availability, query performance, and application 5xx failures |
 | **SRE Agent** | Preview-channel agent with ARM-deployed core infrastructure and connectors, plus script-applied skills, response plans, knowledge, and global instructions. The source repository is deliberately not connected in this lab. |
 | **Telemetry access** | App Insights, Log Analytics, and Azure Monitor exposed via **connectors** |
@@ -102,6 +107,10 @@ progress, and any remediation or approval request.
 .\.github\skills\running-demo\scripts\fix-bad-deploy.ps1    # Manual cleanup: kubectl rollout undo
 ```
 Liveness, readiness, and `/api/health` remain healthy because only the product route is affected.
+
+The telemetry precheck parses Azure CLI JSON stdout separately from stderr diagnostics.
+If the query fails or returns invalid JSON, the script stops before injecting a fault;
+resolve the reported error rather than bypassing the check.
 
 ### Scenario 5: Compound Incident Correlation (Proof of Concept)
 ```powershell

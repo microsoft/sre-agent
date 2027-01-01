@@ -374,6 +374,7 @@ Write-Host ""
 # `az aks get-credentials` themselves.
 Write-Host "=== Step 4: AKS RBAC (operator) ===" -ForegroundColor Green
 . "$PSScriptRoot\_aks-helpers.ps1"
+. "$PSScriptRoot\_demo-helpers.ps1"
 
 # Grant deployer AKS RBAC Cluster Admin (required when Azure RBAC for K8s is enabled)
 $aksScope = az aks show -g $RG -n $AKS_NAME --query id -o tsv
@@ -501,6 +502,8 @@ Write-Host ""
 # ── Step 8: Get public endpoint ──────────────────────────────────────────────
 Write-Host "=== Step 8: Getting public endpoint ===" -ForegroundColor Green
 $ingressIP = Wait-AksIngressAddress -ResourceGroup $RG -ClusterName $AKS_NAME -TimeoutSeconds $IngressTimeoutSeconds
+
+Set-ZavaDemoIngressRule -ResourceGroup $RG -ClusterName $AKS_NAME -Address $ingressIP
 
 Write-Host ""
 Write-Host "  Storefront:   http://$ingressIP/" -ForegroundColor White

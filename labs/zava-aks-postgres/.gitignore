@@ -8,3 +8,5 @@ __pycache__/
 !docs/images/*.png
 .playwright-mcp/
 sre-config/knowledge-base/.upload-hashes.json
+demo.local.json
+demo.*.local.json

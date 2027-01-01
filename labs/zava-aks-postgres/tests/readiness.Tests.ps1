@@ -486,6 +486,13 @@ $ingressState = @{
 }
 $SetupCalls = [Collections.Generic.List[object]]::new()
 $PgGateCalls = [Collections.Generic.List[object]]::new()
+$IngressRuleCalls = [Collections.Generic.List[object]]::new()
+function Set-ZavaDemoIngressRule {
+    param($ResourceGroup, $ClusterName, $Address)
+    Assert ($ResourceGroup -eq 'rg-test' -and $ClusterName -eq 'aks-test') 'NSG correction retains the intended AKS scope'
+    $IngressRuleCalls.Add($Address)
+    if ($FailIngressRule) { throw 'Scoped ingress rule failed' }
+}
 function Enable-ZavaPgStatStatements {
     param($ResourceGroup, $ClusterName, $Namespace)
     $PgGateCalls.Add(@{
@@ -507,7 +514,8 @@ function Invoke-EndpointStage(
     [bool]$FailAgentSetup = $false,
     [string]$AgentName = 'agent-test',
     [int]$AgentExitCode = 0,
-    [bool]$FailPgGate = $false
+    [bool]$FailPgGate = $false,
+    [bool]$FailIngressRule = $false
 ) {
     Set-StrictMode -Version Latest
     $RG = 'rg-test'
@@ -529,6 +537,7 @@ try {
     }
     Invoke-EndpointStage
     Assert ($PgGateCalls.Count -eq 1 -and $ingressState.Calls -eq 3 -and $SetupCalls.Count -eq 1) 'Verified extension gate precedes endpoint and agent setup'
+    Assert ($IngressRuleCalls.Count -eq 1 -and $IngressRuleCalls[0] -eq '192.0.2.10') 'Scoped NSG correction uses the assigned ingress VIP'
     Assert ($SetupCalls[0].ResourceGroup -eq 'rg-test' -and $SetupCalls[0].AgentName -eq 'agent-test') 'Agent setup receives the intended target'
     Assert ($SetupCalls[0].PostgresHost -eq 'zava-pg-test.postgres.database.azure.com') 'Agent setup receives the resolved PostgreSQL host'
     Assert ($SetupCalls[0].PostgresDatabase -eq 'zava_store_test') 'Agent setup receives the resolved PostgreSQL database'
@@ -570,6 +579,11 @@ try {
     $ingressState.Responses.Enqueue([pscustomobject]@{exitCode=0; logs='not-an-address'})
     Assert-Throws { Invoke-EndpointStage } 'invalid IPv4 address'
     Assert ($SetupCalls.Count -eq 0) 'Malformed endpoint output is not treated as an assigned IP'
+    $ingressState.Output.Clear()
+    $ingressState.Responses.Enqueue([pscustomobject]@{exitCode=0; logs='192.0.2.10'})
+    Assert-Throws { Invoke-EndpointStage -FailIngressRule $true } 'Scoped ingress rule failed'
+    Assert ($SetupCalls.Count -eq 0) 'NSG correction failure prevents agent setup and deployment success'
+    Assert (($ingressState.Output -join "`n") -notmatch 'Deployed Successfully') 'Ingress rule failure cannot announce deployment success'
 } catch {
     Write-Host ($ingressState.Output -join "`n")
     throw
