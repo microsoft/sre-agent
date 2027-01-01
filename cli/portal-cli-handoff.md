@@ -545,7 +545,7 @@ Learn: [Run a deep investigation](https://learn.microsoft.com/azure/sre-agent/tu
 | --- | --- | --- |
 | Turn on deep investigation in chat, ask, approve, watch and turn it off | Portal | New chat > **+** > Deep investigation. |
 | Turn on deep investigation in a response plan | Portal | Triggers & response plans (`/views/incidents/triggersAndResponsePlans`). `az sre response-plan` has no option for it. |
-| Define the response plan as YAML | Portal | `az sre response-plan` can't set `deepInvestigationEnabled` or `maxAutomatedInvestigationAttempts`. |
+| Define the response plan as YAML | Portal | `az sre response-plan` can't set `maxAutomatedInvestigationAttempts`. |
 | Cancel a deep investigation | Portal | The chat thread. |
 
 ### Set up an incident trigger

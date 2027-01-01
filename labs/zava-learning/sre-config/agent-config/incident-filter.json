@@ -17,7 +17,6 @@
     "owningTeamId": "",
     "owningTeamIds": [],
     "maxAutomatedInvestigationAttempts": 3,
-    "deepInvestigationEnabled": false,
     "mergeEnabled": true,
     "mergeWindowHours": 3,
     "isEnabled": true,
